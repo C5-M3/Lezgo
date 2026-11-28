@@ -253,15 +253,27 @@ final class LiveTripService: TripService {
 
     // MARK: Writing
 
+    /// The trip record is saved only if nobody changed it since the read; a loser reads it again and reapplies its
+    /// change, so two leader actions at once cannot overwrite each other's fields.
     private func ChangeTrip(_ tripID: UUID, by leaderID: UUID, _ change: (inout Trip) throws -> Void) async throws {
         try await Run {
-            let (trip, record) = try await reader.OpenTrip(tripID, by: leaderID)
-            var changed = trip
-            try change(&changed)
-            TripRecordMapper.Write(changed, into: record)
-            try await database.Save([record], savePolicy: .changedKeys)
+            for _ in 0..<Self.tripSaveAttempts {
+                let (trip, record) = try await reader.OpenTrip(tripID, by: leaderID)
+                var changed = trip
+                try change(&changed)
+                TripRecordMapper.Write(changed, into: record)
+                do {
+                    try await database.Save([record], savePolicy: .ifServerRecordUnchanged)
+                    return
+                } catch {
+                    guard TripServiceError(cloudKitError: error) == .conflict else { throw error }
+                }
+            }
+            throw TripServiceError.conflict
         }
     }
+
+    private static let tripSaveAttempts = 3
 
     private func ChangeParticipant(
         _ participantID: UUID,
