@@ -115,6 +115,27 @@ struct TripServiceSeatTests {
         #expect(taken.state.participants.count == 1)
     }
 
+    /// #382: both phones pass the existing-participant check before either has a seat or a saved participant, so the
+    /// member must be the same record on both phones. Only the live service can interleave here: the in-memory one
+    /// has no suspension point inside `JoinTrip`.
+    @Test
+    func TwoPhonesJoiningTheSameTripAtOnceKeepOneCar() async throws {
+        let phones = SeatPhones(.live)
+        let created = try await phones.other.CreateTrip(plan: plan, profile: nil)
+        // CloudKit's query index has not seen either phone's participant yet.
+        phones.server?.FreezeQueryIndex()
+        let roomCode = created.state.trip.roomCode
+
+        async let firstResult = Result { try await phones.first.JoinTrip(roomCode: roomCode, profile: nil) }
+        async let secondResult = Result { try await phones.second.JoinTrip(roomCode: roomCode, profile: nil) }
+        let results = await [firstResult, secondResult]
+        let joined = try results.map { try $0.get() }
+
+        #expect(joined[0].myParticipantID == joined[1].myParticipantID)
+        let state = try await phones.other.FetchTrip(tripID: created.state.trip.id)
+        #expect(state.participants.count == 2)
+    }
+
     @Test(arguments: TripPhones.Kind.allCases)
     func AccountTokenIsTheSameOnEveryPhoneAndHidesTheAccount(kind: TripPhones.Kind) async throws {
         let phones = SeatPhones(kind)
