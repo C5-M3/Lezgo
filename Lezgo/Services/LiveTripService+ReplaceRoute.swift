@@ -3,6 +3,7 @@
 //  Lezgo
 //
 
+import CloudKit
 import Foundation
 
 // MARK: - Replacing the route
@@ -12,7 +13,7 @@ extension LiveTripService {
     /// its route. The trip save is conditional, so a concurrent change makes the whole replacement run again.
     /// - Parameter keepsDestination: a destination still in the same place keeps its record, and with it every
     ///   "I've Arrived" saved for it.
-    private func ReplaceRoute(
+    func ReplaceRoute(
         _ tripID: UUID,
         with plan: TripPlan,
         by leaderID: UUID,
