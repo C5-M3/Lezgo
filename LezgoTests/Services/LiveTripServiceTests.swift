@@ -221,4 +221,26 @@ struct LiveTripServiceTests {
         #expect(state.trip.routeVersion == 2)
         #expect(state.route?.version == 2)
     }
+
+    /// A route change holding a stale trip must not reopen a trip that ended while it was saving.
+    @Test func RouteChangeAfterEndTripDoesNotReopenTheTrip() async throws {
+        let gate = TripSaveGate()
+        let agus = GatedPhone(gate)
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        try await agus.StartTrip(tripID: tripID, by: created.myParticipantID)
+        await gate.Enable()
+
+        // The route change saves the new Route and stops at the Trip save. EndTrip ends the trip in between.
+        let routeChange = Task {
+            try await agus.SaveRoute(TripPlanFixtures.ciputraToPakuwonCity, tripID: tripID, by: created.myParticipantID)
+        }
+        await gate.WaitUntilFirstSavePaused()
+        try await agus.EndTrip(tripID: tripID, by: created.myParticipantID)
+        await gate.ReleaseFirstSave()
+        _ = await routeChange.result
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.trip.status == .ended)
+    }
 }
