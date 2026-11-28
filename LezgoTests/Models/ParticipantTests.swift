@@ -47,4 +47,13 @@ struct ParticipantTests {
 
         #expect(budi.IsOnline(at: TripFixtures.now))
     }
+
+    @Test func MemberIDIsStablePerAccountAndTrip() {
+        let tripID = UUID()
+        let id = Participant.MemberID(forAccount: "_agus0001", in: tripID)
+
+        #expect(id == Participant.MemberID(forAccount: "_agus0001", in: tripID))
+        #expect(id != Participant.MemberID(forAccount: "_budi7F3A", in: tripID))
+        #expect(id != Participant.MemberID(forAccount: "_agus0001", in: UUID()))
+    }
 }

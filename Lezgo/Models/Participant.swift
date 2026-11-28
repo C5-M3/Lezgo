@@ -5,6 +5,7 @@
 //  Created by Nathan Sudiara on 26/10/26.
 //
 
+import CryptoKit
 import Foundation
 
 /// One person in a trip, which is also one car and one phone.
@@ -47,12 +48,24 @@ struct Participant: Identifiable, Hashable, Codable {
         date.timeIntervalSince(lastSeenAt) <= Self.offlineAfter
     }
 
+    /// A stable record name for an account's member in a trip, so two phones joining at once save the same record
+    /// instead of making two cars. The account ID is hashed, so it is not stored in the clear (ADR 0031).
+    static func MemberID(forAccount userRecordName: String, in tripID: UUID) -> UUID {
+        var input = Data(userRecordName.utf8)
+        withUnsafeBytes(of: tripID.uuid) { input.append(contentsOf: $0) }
+        let digest = Array(SHA256.hash(data: input).prefix(16))
+        return Data(digest).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+    }
+
     /// Someone who just created or joined a trip: no location yet, stopped, no alert.
     /// - Parameters:
+    ///   - id: `nil` makes a random ID for a leader; a member passes `MemberID` so both of the account's phones get
+    ///     the same record.
     ///   - profile: `nil` uses "Member" plus the end of the iCloud user ID.
     ///   - isLeader: `true` for the creator. It picks the avatar: every trip starts with the role's default, whatever
     ///     the profile picked in an earlier trip (US-04, "Avatar"); it can be changed in the Trip Room.
     static func Joining(
+        id: UUID? = nil,
         tripID: UUID,
         userRecordID: String,
         profile: ParticipantProfile?,
@@ -61,7 +74,7 @@ struct Participant: Identifiable, Hashable, Codable {
     ) -> Participant {
         let profile = profile ?? ParticipantProfile.unnamed
         return Participant(
-            id: UUID(),
+            id: id ?? UUID(),
             tripID: tripID,
             userRecordID: userRecordID,
             displayName: profile.displayName,

@@ -132,6 +132,7 @@ struct TripServiceSeatTests {
         let joined = try results.map { try $0.get() }
 
         #expect(joined[0].myParticipantID == joined[1].myParticipantID)
+        phones.server?.CatchUpQueryIndex()
         let state = try await phones.other.FetchTrip(tripID: created.state.trip.id)
         #expect(state.participants.count == 2)
     }
