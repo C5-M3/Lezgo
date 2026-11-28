@@ -280,13 +280,14 @@ File: `LiveTripService.swift`. Every operation runs inside `Run { … }`, which 
 | `MyTrip`, `ResumeTrip`, `SeatTakenOver` | Fetch the seat by ID, then the `Trip` and `Participant` it names in one request; `ResumeTrip` also claims the seat; `SeatTakenOver` fetches the seat every 3rd poll and returns when its session is not this phone's |
 | `FetchTrip` | `TripRecordReader.LoadState` |
 | `TripUpdates` | Polls every second (section 9) |
-| `StartTrip`, `AdvanceCheckpoint`, `EndTrip` | Fetch the `Trip` → check it is open and the caller leads → change → save with `.changedKeys` |
+| `StartTrip`, `AdvanceCheckpoint` | Fetch the `Trip` → check it is open and the caller leads → change → save with **`.ifServerRecordUnchanged`**. On `.conflict`, read the trip again and reapply the change, up to three times, so a concurrent save cannot overwrite the new route version |
+| `EndTrip` | Fetch the `Trip` → check it is open and the caller leads → change → save with `.changedKeys` |
 | `SetLeader` | Fetch the `Trip` → check the current leader equals `replacing` → check the new leader is a member → save with **`.ifServerRecordUnchanged`**. If someone saved the trip in between, CloudKit answers `serverRecordChanged`, returned as `.conflict` |
 | `RemoveParticipants`, `ExitTrip` | Check trip and role → delete `Participant` records |
 | `UpdateLocation` | **One request:** a record with the participant's ID holding only the location fields, saved with `.changedKeys` |
 | `SetAlert`, `SetWayBack`, `MarkArrived`, `UpdateProfile` | Fetch the participant → save a fresh record holding only that field with `.changedKeys` (a position saved since the fetch stays) |
 | `SaveTrail` | Check the caller leads → save the trip's `Trail` record (named `<tripID>-trail`) with `.allKeys`: only the leader writes it |
-| `SaveRoute`, `StartNewDestination` | Save the new waypoints and route **first**, then raise the version on `Trip`, then delete the old ones, so no phone sees a route version without its route |
+| `SaveRoute`, `StartNewDestination` | Save the new waypoints and route **first**, then raise the version on `Trip` with **`.ifServerRecordUnchanged`**, then delete the old ones, so no phone sees a route version without its route. On `.conflict`, read the trip and route again and retry the whole replacement, up to three times |
 
 **Error translation** (`TripServiceError+CloudKit.swift`):
 
