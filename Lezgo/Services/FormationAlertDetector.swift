@@ -51,8 +51,9 @@ struct FormationAlertDetector {
             since: &aheadOfLeaderSince,
             at: car.lastSeenAt
         )
-        if isOffRoute, HasPassedDestination(position, in: state) { return .passedDestination }
-        if isOffRoute { return .offRoute }
+        if isOffRoute, HasPassedDestination(position, at: coordinate, in: state) { return .passedDestination }
+        // At the end of the road the car is at the destination, not out on the road: let arrival offer "I've Arrived".
+        if isOffRoute, IsPastRouteEnd(position, in: state) == false { return .offRoute }
         if HasPassedNextCheckpoint(position, in: state) { return .passedCheckpoint }
         if isAheadOfLeader { return .aheadOfLeader }
         return .none
@@ -93,13 +94,27 @@ struct FormationAlertDetector {
         return position.distanceAlongRoute - checkpointPosition.distanceAlongRoute > Self.passedCheckpointDistance
     }
 
-    /// Every checkpoint is visited and the car's nearest point on the road is its end, more than 100 m behind it.
-    private func HasPassedDestination(_ position: RoutePosition, in state: TripState) -> Bool {
+    /// The car's nearest point on the road is its end: it is at the destination, not somewhere off the road.
+    private func IsPastRouteEnd(_ position: RoutePosition, in state: TripState) -> Bool {
+        let path = Polyline(of: state)
+        guard let end = path.last, let endPosition = RoutePosition.Locate(end, on: path) else { return false }
+        return position.distanceAlongRoute >= endPosition.distanceAlongRoute - 1
+    }
+
+    /// Every checkpoint is visited and the car is more than 100 m past the route's end, along the road's last leg.
+    private func HasPassedDestination(
+        _ position: RoutePosition,
+        at coordinate: Coordinate,
+        in state: TripState
+    ) -> Bool {
         let path = Polyline(of: state)
         guard state.nextCheckpoint == nil, let end = path.last,
-              let endPosition = RoutePosition.Locate(end, on: path) else { return false }
-        return position.distanceAlongRoute >= endPosition.distanceAlongRoute - 1
-            && position.distanceFromRoute > Self.passedDestinationDistance
+              let beforeEnd = path.dropLast().last, beforeEnd != end,
+              IsPastRouteEnd(position, in: state) else { return false }
+        let roadBearing = PathTurns.Bearing(from: beforeEnd, to: end)
+        let bearingToCar = PathTurns.Bearing(from: end, to: coordinate)
+        let forward = coordinate.Distance(to: end) * cos((bearingToCar - roadBearing) * .pi / 180)
+        return forward > Self.passedDestinationDistance
     }
 
     /// An offline leader pauses this alert: their last position says nothing about where they are now.
