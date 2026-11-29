@@ -20,7 +20,7 @@ struct FormationAlertDetectorTests {
     private let start = Fixtures.now
 
     /// A point `metres` along the route and `sideways` metres to its left.
-    private static func Along(_ metres: Double, sideways: Double = 0) -> Coordinate {
+    static func Along(_ metres: Double, sideways: Double = 0) -> Coordinate {
         if metres <= checkpointAlongRoute {
             return Coordinate(latitude: sideways / metresPerDegree, longitude: metres / metresPerDegree)
         }
@@ -104,7 +104,7 @@ struct FormationAlertDetectorTests {
     }
 
     /// The trip when Budi's phone reads its position `seconds` after `start`.
-    private func State(
+    func State(
         at seconds: TimeInterval,
         budi: Coordinate?,
         agus: Coordinate? = Self.Along(100),
@@ -144,7 +144,7 @@ struct FormationAlertDetectorTests {
     }
 
     /// Feeds Budi's readings in order and returns the alert after the last one.
-    private func Alert(
+    func Alert(
         after readings: [TripState],
         for participantID: UUID = Fixtures.budiID
     ) -> FormationAlert {
