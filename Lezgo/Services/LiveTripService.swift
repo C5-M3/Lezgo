@@ -130,21 +130,6 @@ final class LiveTripService: TripService {
         }
     }
 
-    func RemoveParticipants(_ participantIDs: [UUID], tripID: UUID, by leaderID: UUID) async throws {
-        try await Run {
-            _ = try await reader.OpenTrip(tripID, by: leaderID)
-            guard participantIDs.contains(leaderID) == false else { throw TripServiceError.notAllowed }
-            // Read fresh by record ID, not the lagging query: a just-joined member can be hidden by the index,
-            // and an already-deleted record is simply absent. Only real participants of this trip are deleted,
-            // so an ID from another trip (or another record type) cannot remove that record (#445).
-            let records = try await database.Fetch(participantIDs.map { TripRecordMapper.RecordID($0) })
-            let removable = records
-                .filter { (try? TripRecordMapper.MakeParticipant(from: $0).tripID) == tripID }
-                .map(\.recordID)
-            try await database.Delete(removable)
-        }
-    }
-
     /// A conditional save: the trip record is saved only if nobody changed it since it was fetched, so when two
     /// phones pick a new leader at once, the first wins and the second gets `.conflict`.
     func SetLeader(_ newLeaderID: UUID, tripID: UUID, replacing expectedLeaderID: UUID) async throws {
