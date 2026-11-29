@@ -111,8 +111,9 @@ extension TripServiceSeatTests {
         )
         let phone = LiveTripService(database: database, clock: { TripFixtures.now })
         _ = try await phone.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let orphanID = UUID()
         let orphan = TripRecordMapper.MakeRecord(Participant.Joining(
-            id: UUID(), tripID: UUID(), userRecordID: "_agus0001", profile: nil, isLeader: false, at: TripFixtures.now
+            id: orphanID, tripID: UUID(), userRecordID: "_agus0001", profile: nil, isLeader: false, at: TripFixtures.now
         ))
         try server.Save(orphan, savePolicy: .allKeys)
         database.FailDeletes()
@@ -120,6 +121,8 @@ extension TripServiceSeatTests {
         await #expect(throws: TripServiceError.noNetwork) {
             try await phone.ClaimSeat(tripID: UUID(), participantID: UUID(), undoingWith: [orphan])
         }
+        #expect(database.deleteAttempts == 3)
+        #expect(server.records[TripRecordMapper.RecordID(orphanID)] != nil)
     }
 }
 

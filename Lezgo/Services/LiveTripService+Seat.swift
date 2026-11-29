@@ -82,9 +82,11 @@ extension LiveTripService {
 
     /// Takes the account's seat for this trip with a new session, saved only if nobody changed the seat since it was
     /// read. When two phones claim at the same moment, one save fails, and that phone reads the seat again.
-    /// - Parameter records: the records this call's caller just saved for the trip; they are deleted only when a
-    ///   live seat proves they are not another phone's car. Otherwise they are left for #389 cleanup.
-    /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip.
+    /// - Parameter records: the records this call's caller just saved for the trip. They are deleted only when a
+    ///   live seat proves they are not another phone's car. With no live seat, or a failed seat check, that proof is
+    ///   missing, so they are left in place rather than risk deleting a car another phone is about to claim.
+    /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip, a translated CloudKit error when
+    ///   every cleanup delete fails, or the claim error that triggered cleanup otherwise.
     func ClaimSeat(tripID: UUID, participantID: UUID, undoingWith records: [CKRecord] = []) async throws {
         do {
             try await TakeSeat(TripSeat(tripID: tripID, participantID: participantID, sessionID: UUID()))
@@ -101,8 +103,8 @@ extension LiveTripService {
                     isAnotherPhonesCar = false
                 }
             } catch {
-                // The check itself failed: keep the record rather than risk deleting a car in use. Orphan cleanup
-                // belongs to #389.
+                // The check itself failed: keep the record rather than risk deleting a car in use. A missing live
+                // seat is not proof that another phone has not claimed it yet.
                 throw claimError
             }
             guard isAnotherPhonesCar, records.isEmpty == false else { throw claimError }
