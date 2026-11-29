@@ -379,9 +379,10 @@ extension CarPlayTripMapTemplate {
 
 extension CarPlayTripMapTemplate: CPMapTemplateDelegate {
     /// The car's own navigation, or Siri with another app, took over: stop guidance at once (navigation rule 6).
+    /// End the system session before forgetting it, or CarPlay is never told the guidance stopped (CAR-02).
     /// The driver can turn guidance back on with "Resume".
     func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) {
-        ForgetGuidance()
+        EndGuidance()
         viewModel.CancelGuidance()
     }
 }
