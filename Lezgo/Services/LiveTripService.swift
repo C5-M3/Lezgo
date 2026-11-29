@@ -152,14 +152,8 @@ final class LiveTripService: TripService {
             changed.leaderParticipantID = newLeaderID
             TripRecordMapper.Write(changed, into: record)
             try await database.Save([record], savePolicy: .ifServerRecordUnchanged)
-            // The leader never has a formation alert, so one saved as a member is cleared. Only the alert key is
-            // saved, so the new leader's latest location is not overwritten.
-            let leaderRecord = CKRecord(
-                recordType: TripRecordMapper.participantType,
-                recordID: TripRecordMapper.RecordID(newLeaderID)
-            )
-            leaderRecord["alert"] = FormationAlert.none.rawValue
-            try await database.Save([leaderRecord], savePolicy: .changedKeys)
+            // The leader never has a formation alert, so one saved as a member is cleared (#388).
+            await ClearLeaderAlert(newLeaderID)
         }
     }
 
@@ -282,6 +276,9 @@ final class LiveTripService: TripService {
     /// How many times a conditional trip save is tried before giving up with `.conflict`.
     static let tripSaveAttempts = 3
 
+    /// How many times a committed handover tries to clear the new leader's old alert (#388).
+    static let alertClearAttempts = 3
+
     private func ChangeParticipant(
         _ participantID: UUID,
         tripID: UUID,
@@ -324,6 +321,28 @@ final class LiveTripService: TripService {
             if try await reader.IsRoomCodeInUse(candidate) == false { return candidate }
         }
         throw TripServiceError.conflict
+    }
+}
+
+// MARK: - Best-effort leader alert
+
+extension LiveTripService {
+    /// Clears the new leader's old alert up to `alertClearAttempts` times. The handover is already committed, so a
+    /// failed clear is never thrown: a stale alert is better than reporting a false handover failure (#388).
+    private func ClearLeaderAlert(_ participantID: UUID) async {
+        for _ in 0..<Self.alertClearAttempts {
+            do {
+                let record = try await database.Fetch(TripRecordMapper.RecordID(participantID))
+                var participant = try TripRecordMapper.MakeParticipant(from: record)
+                participant.alert = .none
+                // Only the alert key goes out, so the new leader's latest location is not overwritten (#387).
+                let cleared = TripRecordMapper.MakeRecord(participant, fields: [.alert])
+                try await database.Save([cleared], savePolicy: .changedKeys)
+                return
+            } catch {
+                // The next attempt reads the record again, so a save lost to a conflict is retried fairly.
+            }
+        }
     }
 }
 
