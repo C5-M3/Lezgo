@@ -75,6 +75,97 @@ extension TripServiceSeatTests {
         let mine = try #require(try await winner.MyTrip())
         #expect(mine.myParticipantID == joined.myParticipantID)
     }
+
+    /// #389: when a live seat proves the records are not another phone's car, a failed cleanup delete must be retried
+    /// instead of silently leaving an orphan trip that another phone could join.
+    @Test
+    func RefusedSeatClaimRetriesCleanupAndDeletesTheOrphan() async throws {
+        let server = FakeCloudServer()
+        let database = CleanupFailureCloudDatabase(
+            fake: FakeCloudDatabase(server: server, userRecordName: "_agus0001"), failuresBeforeSuccess: 1
+        )
+        let phone = LiveTripService(database: database, clock: { TripFixtures.now })
+        let created = try await phone.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let orphanID = UUID()
+        let orphan = TripRecordMapper.MakeRecord(Participant.Joining(
+            id: orphanID, tripID: UUID(), userRecordID: "_agus0001", profile: nil, isLeader: false, at: TripFixtures.now
+        ))
+        try server.Save(orphan, savePolicy: .allKeys)
+        database.FailDeletes()
+
+        await #expect(throws: TripServiceError.alreadyInTrip) {
+            try await phone.ClaimSeat(tripID: UUID(), participantID: UUID(), undoingWith: [orphan])
+        }
+        #expect(database.deleteAttempts == 2)
+        #expect(server.records[TripRecordMapper.RecordID(orphanID)] == nil)
+        #expect(try await phone.MyTrip()?.state.trip.id == created.state.trip.id)
+    }
+
+    /// #389: if every cleanup delete fails, the phone must report that failure rather than pretend the claim was
+    /// cleanly rolled back.
+    @Test
+    func RefusedSeatClaimReportsCleanupFailureAfterRetries() async throws {
+        let server = FakeCloudServer()
+        let database = CleanupFailureCloudDatabase(
+            fake: FakeCloudDatabase(server: server, userRecordName: "_agus0001"), failuresBeforeSuccess: 3
+        )
+        let phone = LiveTripService(database: database, clock: { TripFixtures.now })
+        _ = try await phone.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let orphanID = UUID()
+        let orphan = TripRecordMapper.MakeRecord(Participant.Joining(
+            id: orphanID, tripID: UUID(), userRecordID: "_agus0001", profile: nil, isLeader: false, at: TripFixtures.now
+        ))
+        try server.Save(orphan, savePolicy: .allKeys)
+        database.FailDeletes()
+
+        await #expect(throws: TripServiceError.noNetwork) {
+            try await phone.ClaimSeat(tripID: UUID(), participantID: UUID(), undoingWith: [orphan])
+        }
+        #expect(database.deleteAttempts == 3)
+        #expect(server.records[TripRecordMapper.RecordID(orphanID)] != nil)
+    }
+}
+
+/// A phone whose cleanup deletes fail a set number of times before succeeding, so the retry in `ClaimSeat` can be
+/// tested without a network. Other calls forward to a `FakeCloudDatabase`.
+@MainActor
+private final class CleanupFailureCloudDatabase: CloudDatabase {
+    private let database: FakeCloudDatabase
+    private let failuresBeforeSuccess: Int
+    private var failuresRemaining = 0
+    private(set) var deleteAttempts = 0
+
+    init(fake: FakeCloudDatabase, failuresBeforeSuccess: Int) {
+        database = fake
+        self.failuresBeforeSuccess = failuresBeforeSuccess
+    }
+
+    /// Starts failing the next `failuresBeforeSuccess` deletes.
+    func FailDeletes() { failuresRemaining = failuresBeforeSuccess }
+
+    func CurrentUserRecordName() async throws -> String { try await database.CurrentUserRecordName() }
+    func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord { try await database.Fetch(recordID) }
+    func Fetch(_ recordIDs: [CKRecord.ID]) async throws -> [CKRecord] { try await database.Fetch(recordIDs) }
+
+    func Query(
+        recordType: String,
+        matching conditions: [String: any CKRecordValueProtocol]
+    ) async throws -> [CKRecord] {
+        try await database.Query(recordType: recordType, matching: conditions)
+    }
+
+    func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
+        try await database.Save(records, savePolicy: savePolicy)
+    }
+
+    func Delete(_ recordIDs: [CKRecord.ID]) async throws {
+        deleteAttempts += 1
+        if failuresRemaining > 0 {
+            failuresRemaining -= 1
+            throw CKError(.networkUnavailable)
+        }
+        try await database.Delete(recordIDs)
+    }
 }
 
 /// A phone whose seat save waits at a gate, so the test can hold it between saving the member record and claiming

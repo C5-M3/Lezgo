@@ -82,9 +82,11 @@ extension LiveTripService {
 
     /// Takes the account's seat for this trip with a new session, saved only if nobody changed the seat since it was
     /// read. When two phones claim at the same moment, one save fails, and that phone reads the seat again.
-    /// - Parameter records: the records this call's caller just saved for the trip; they are deleted only when a
-    ///   live seat proves they are not another phone's car. Otherwise they are left for #389 cleanup.
-    /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip.
+    /// - Parameter records: the records this call's caller just saved for the trip. They are deleted only when a
+    ///   live seat proves they are not another phone's car. With no live seat, or a failed seat check, that proof is
+    ///   missing, so they are left in place rather than risk deleting a car another phone is about to claim.
+    /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip, a translated CloudKit error when
+    ///   every cleanup delete fails, or the claim error that triggered cleanup otherwise.
     func ClaimSeat(tripID: UUID, participantID: UUID, undoingWith records: [CKRecord] = []) async throws {
         do {
             try await TakeSeat(TripSeat(tripID: tripID, participantID: participantID, sessionID: UUID()))
@@ -101,13 +103,24 @@ extension LiveTripService {
                     isAnotherPhonesCar = false
                 }
             } catch {
-                // The check itself failed: keep the record rather than risk deleting a car in use. Orphan cleanup
-                // belongs to #389.
+                // The check itself failed: keep the record rather than risk deleting a car in use. A missing live
+                // seat is not proof that another phone has not claimed it yet.
                 throw claimError
             }
-            if isAnotherPhonesCar {
-                try? await database.Delete(records.map(\.recordID))
+            guard isAnotherPhonesCar, records.isEmpty == false else { throw claimError }
+            // #389: the live seat proved these records are unused, so a failed rollback must be retried and reported
+            // rather than silently leaving a trip with no seat owner that another phone could join.
+            var cleanupError: (any Error)?
+            for _ in 0..<Self.cleanupAttempts {
+                do {
+                    try await database.Delete(records.map(\.recordID))
+                    cleanupError = nil
+                    break
+                } catch {
+                    cleanupError = error
+                }
             }
+            if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
             throw claimError
         }
     }
@@ -133,6 +146,7 @@ extension LiveTripService {
     }
 
     private static let seatClaimAttempts = 3
+    private static let cleanupAttempts = 3
 
     private func IsLive(_ seat: TripSeat) async throws -> Bool {
         try await LiveSeat() == seat
