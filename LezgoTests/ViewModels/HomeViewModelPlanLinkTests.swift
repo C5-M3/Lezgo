@@ -167,4 +167,44 @@ struct HomeViewModelPlanLinkTests {
         #expect(planner.searchQuery.isEmpty)
         #expect(planner.activeSelectionSheet == nil)
     }
+
+    /// Both sessions are nil for 300 ms while a cover changes, but the trip still owns Home: a link accepted then
+    /// reappears after the map closes (review r3-1).
+    @Test func PlanLinkIsIgnoredWhileMovingToTheMap() throws {
+        let viewModel = MakeViewModel()
+        let session = TripSession(myParticipantID: TripFixtures.budiID, state: TripMapFixtures.State())
+        viewModel.onTripStartedFromRoom(session: session)
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+
+        viewModel.OpenPlanLink(url)
+
+        #expect(viewModel.plannedDestination == nil)
+    }
+
+    @Test func PlanLinkIsIgnoredWhileReturningToTheTripRoom() throws {
+        let viewModel = MakeViewModel()
+        let session = TripSession(myParticipantID: TripFixtures.budiID, state: TripMapFixtures.State())
+        viewModel.onReturnedToTripRoom(session)
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+
+        viewModel.OpenPlanLink(url)
+
+        #expect(viewModel.plannedDestination == nil)
+    }
+
+    /// The re-check also drops a link that was accepted before the cover started moving.
+    @Test func PendingPlanLinkIsDroppedWhenTheMapCoverStartsMoving() throws {
+        let planner = MapViewModel()
+        let viewModel = MakeViewModel(wiredTo: planner)
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+        viewModel.OpenPlanLink(url)
+        let session = TripSession(myParticipantID: TripFixtures.budiID, state: TripMapFixtures.State())
+        viewModel.onTripStartedFromRoom(session: session)
+
+        viewModel.ConsumePlanLink()
+
+        #expect(viewModel.plannedDestination == nil)
+        #expect(planner.searchQuery.isEmpty)
+        #expect(planner.activeSelectionSheet == nil)
+    }
 }

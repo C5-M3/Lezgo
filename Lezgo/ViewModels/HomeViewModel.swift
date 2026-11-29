@@ -290,7 +290,7 @@ final class HomeViewModel {
     /// Reads the place from a plan link that "Create a trip" from Siri opened (US-08). A trip already on this phone
     /// keeps it: the link is ignored rather than replacing that trip.
     func OpenPlanLink(_ url: URL) {
-        guard activeTripSession == nil, activeMapSession == nil, activeDraftTrip == nil,
+        guard !isHomeTakenByTrip,
               let destination = PlanLink.Destination(from: url) else { return }
         plannedDestination = destination
     }
@@ -299,7 +299,7 @@ final class HomeViewModel {
     /// With a trip open on screen the link is ignored too: Join Trip would open behind the trip, with its keyboard
     /// up over it (US-03: one trip at a time). A saved draft trip covering Home blocks the link the same way.
     func OpenInviteLink(_ url: URL) {
-        guard activeTripSession == nil, activeMapSession == nil, activeDraftTrip == nil,
+        guard !isHomeTakenByTrip,
               let roomCode = InviteLink.RoomCode(from: url) else { return }
         inviteRoomCode = roomCode
     }

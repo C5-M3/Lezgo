@@ -109,4 +109,26 @@ struct HomeViewModelInviteLinkTests {
         #expect(viewModel.inviteRoomCode == nil)
         #expect(viewModel.splitDestination == nil)
     }
+
+    /// For 300 ms while a cover moves both sessions are nil, so the old checks let a link in; it then opens behind
+    /// the new cover and reappears after the map closes (review r3-1).
+    @Test func InviteLinkIsIgnoredWhileMovingToTheMap() throws {
+        let viewModel = MakeViewModel()
+        viewModel.onTripStartedFromRoom(session: MakeSession())
+        let url = try #require(URL(string: "lezgo://join?code=897654"))
+
+        viewModel.OpenInviteLink(url)
+
+        #expect(viewModel.inviteRoomCode == nil)
+    }
+
+    @Test func InviteLinkIsIgnoredWhileReturningToTheTripRoom() throws {
+        let viewModel = MakeViewModel()
+        viewModel.onReturnedToTripRoom(MakeSession())
+        let url = try #require(URL(string: "lezgo://join?code=897654"))
+
+        viewModel.OpenInviteLink(url)
+
+        #expect(viewModel.inviteRoomCode == nil)
+    }
 }
