@@ -10,26 +10,45 @@ import UIKit
 @testable import Lezgo
 
 /// `CPNavigationSession.init` is unavailable, so a test cannot pass a fake session to the template. Recording the
-/// real `cancelTrip()` call is the only way to prove the template ends guidance at the system layer.
-private enum CancelTripSpy {
-    private static let selector = NSSelectorFromString("cancelTrip")
-    private static var original: IMP?
-    private(set) static var calls = 0
+/// real `cancelTrip()` and `finishTrip()` calls is the only way to prove the template ends guidance at the system
+/// layer with the ending the system expects.
+///
+/// The swizzle is process-wide, so this suite must stay serialized. Both counts are reset when the spy is installed,
+/// never when it is removed, so a run that forgets to remove it cannot leak its counts into the next test.
+private enum NavigationSessionSpy {
+    private static let cancelSelector = NSSelectorFromString("cancelTrip")
+    private static let finishSelector = NSSelectorFromString("finishTrip")
+    /// The implementations `Install()` replaced, put back by `Uninstall()`.
+    private static var originals: [Selector: IMP] = [:]
+    private(set) static var cancelCalls = 0
+    private(set) static var finishCalls = 0
 
     static func Install() throws {
-        guard original == nil, let method = class_getInstanceMethod(CPNavigationSession.self, selector) else {
-            throw SpyError.cannotInstall
-        }
-        original = method_getImplementation(method)
-        let record: @convention(block) (AnyObject) -> Void = { _ in calls += 1 }
-        method_setImplementation(method, imp_implementationWithBlock(record))
+        guard originals.isEmpty else { throw SpyError.cannotInstall }
+        cancelCalls = 0
+        finishCalls = 0
+        try Swizzle(cancelSelector) { _ in cancelCalls += 1 }
+        try Swizzle(finishSelector) { _ in finishCalls += 1 }
     }
 
     static func Uninstall() {
-        guard let original, let method = class_getInstanceMethod(CPNavigationSession.self, selector) else { return }
-        method_setImplementation(method, original)
-        self.original = nil
-        calls = 0
+        for (selector, original) in originals {
+            guard let method = class_getInstanceMethod(CPNavigationSession.self, selector) else { continue }
+            method_setImplementation(method, original)
+        }
+        originals.removeAll()
+    }
+
+    /// Replaces `selector`'s implementation with one that only counts the call.
+    private static func Swizzle(
+        _ selector: Selector,
+        recording record: @escaping @convention(block) (AnyObject) -> Void
+    ) throws {
+        guard let method = class_getInstanceMethod(CPNavigationSession.self, selector) else {
+            throw SpyError.cannotInstall
+        }
+        originals[selector] = method_getImplementation(method)
+        method_setImplementation(method, imp_implementationWithBlock(record))
     }
 
     private enum SpyError: Error {
@@ -45,17 +64,18 @@ struct CarPlayTripMapTemplateTests {
     /// session still exists, before the template forgets it (issue #428, CAR-02).
     @Test func CarPlayCancellationEndsTheSessionBeforeForgettingIt() async throws {
         let viewModel = await Fixtures.CarPlay(mirroring: Fixtures.TripMap(states: [Fixtures.State()]))
-        try CancelTripSpy.Install()
-        defer { CancelTripSpy.Uninstall() }
+        try NavigationSessionSpy.Install()
+        defer { NavigationSessionSpy.Uninstall() }
 
         let template = CarPlayTripMapTemplate(viewModel: viewModel, interfaceController: nil)
         template.mapTemplateDidCancelNavigation(template.mapTemplate)
 
-        #expect(CancelTripSpy.calls == 1)
+        #expect(NavigationSessionSpy.cancelCalls == 1)
+        #expect(NavigationSessionSpy.finishCalls == 0)
         #expect(viewModel.guidance == .cancelledByCarPlay)
         #expect(viewModel.canResumeGuidance)
 
         template.mapTemplateDidCancelNavigation(template.mapTemplate)
-        #expect(CancelTripSpy.calls == 1)
+        #expect(NavigationSessionSpy.cancelCalls == 1)
     }
 }
