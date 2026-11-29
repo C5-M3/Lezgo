@@ -153,12 +153,10 @@ final class DraftTripViewModel {
             }
             storage.ClearActiveTrip()
             return true
-        } catch let error as TripServiceError {
-            errorMessage = String(localized: error.message)
-            isPresentingError = true
-            return false
         } catch {
-            errorMessage = error.localizedDescription
+            // TripServiceError is not a LocalizedError, so localizedDescription would only say
+            // "The operation couldn't be completed" (the same mapping TripRoomViewModel.ShowError uses).
+            errorMessage = String(localized: TripServiceError(cloudKitError: error).message)
             isPresentingError = true
             return false
         }
@@ -257,6 +255,14 @@ extension DraftTripViewModel {
             summary: sampleSummary,
             tripService: SampleTrip.Service()
         )
+    }
+
+    /// The saved-trip prompt with the leave error already on screen, for the debug screen and previews.
+    static var sampleWithLeaveError: DraftTripViewModel {
+        let viewModel = sample
+        viewModel.errorMessage = String(localized: TripServiceError.noNetwork.message)
+        viewModel.isPresentingError = true
+        return viewModel
     }
 
     static var sampleLeader: DraftTripViewModel {

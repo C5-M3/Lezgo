@@ -296,4 +296,21 @@ struct DraftTripViewModelTests {
         #expect(storage.storedSummary == summary)
         #expect(storage.clearCount == 0)
     }
+
+    @Test("An untyped leave error shows the mapped message and keeps the saved trip")
+    func FailedNewTripShowsMappedMessageForUntypedError() async {
+        let summary = makeMemberSummary()
+        let service = MockTripService(states: [SampleTrip.State()])
+        service.untypedFailure = NSError(domain: "LezgoTests", code: 1)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
+
+        let success = await viewModel.ConfirmNewTrip()
+
+        #expect(success == false)
+        #expect(viewModel.errorMessage == String(localized: TripServiceError.noNetwork.message))
+        #expect(viewModel.isPresentingError == true)
+        #expect(storage.storedSummary == summary)
+        #expect(storage.clearCount == 0)
+    }
 }
