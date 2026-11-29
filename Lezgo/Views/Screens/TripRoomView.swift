@@ -7,6 +7,15 @@
 
 import SwiftUI
 
+/// UI tests that measure layout pass this flag so the hidden room stays queryable; it changes no layout.
+private func RevealRoomForLayout() -> Bool {
+    #if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-RevealRoomForLayout")
+    #else
+    false
+    #endif
+}
+
 @MainActor
 struct TripRoomView: View {
     @Environment(\.tripService) private var tripService
@@ -130,9 +139,8 @@ struct TripRoomView: View {
             onInvite: { showingInviteSheet = true },
             onLeave: { showingLeaveConfirmation = true }
         )
-        // The hold menu claims `.isModal`, so the room behind it must leave the accessibility tree (ROOM-03, #394).
-        // Container-level hiding removes the plain controls; glass buttons need the explicit removal below.
-        .accessibilityHidden(heldParticipant != nil)
+        // The hold menu is modal, so the room behind it leaves the accessibility tree (ROOM-03, #394).
+        .accessibilityHidden(heldParticipant != nil && !RevealRoomForLayout())
         .safeAreaInset(edge: .bottom) {
             TripRoomBottomAction(
                 viewModel: viewModel,
@@ -221,28 +229,48 @@ struct TripRoomView: View {
 
 // MARK: - Subviews
 
-/// The bottom strip: Start Trip for the leader, Waiting for a member. The row leaves the accessibility tree while a
-/// hold menu is up, but its space stays: without it the inset collapses by 72 pt and a bottom-scrolled lobby jumps
-/// during the overlay animation (#437).
+/// A prominent glass button cannot be hidden, so the row leaves the tree while held but its measured height stays as
+/// a spacer: without it the inset fell from 93 pt at AX5 to 72 pt and a bottom-scrolled lobby jumped (#437).
 private struct TripRoomBottomAction: View {
     let viewModel: TripRoomViewModel
     let onStartTrip: () -> Void
     let isHolding: Bool
+    /// Last measured height of the real row, used to keep the spacer the same size (#437).
+    @State private var measuredRowHeight: CGFloat = TripRoomStartAction.rowHeight
 
     var body: some View {
-        Group {
-            if !isHolding {
+        let content = Group {
+            if isHolding {
+                Color.clear
+                    .frame(height: measuredRowHeight)
+                    .accessibilityHidden(true)
+            } else {
                 TripRoomStartAction(
                     viewModel: viewModel,
                     startAction: viewModel.startAction,
                     onStartTrip: onStartTrip
                 )
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { _, height in
+                    if height > 0 { measuredRowHeight = height }
+                }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: TripRoomStartAction.rowHeight)
+        .frame(maxWidth: .infinity, minHeight: measuredRowHeight)
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(Color(LezgoSurface.page.color))
+        Group {
+            if RevealRoomForLayout() {
+                // A named container stays queryable while the menu is up, so a UI test can measure the inset.
+                content
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("TripRoomBottomAction")
+            } else {
+                content
+            }
+        }
     }
 }
 
@@ -290,9 +318,11 @@ private struct TripRoomContent: View {
             VStack(alignment: .leading, spacing: 28) {
                 TripRoomHeader(viewModel: viewModel)
                 VStack(alignment: .leading, spacing: 28) {
-                    // Its settings button is glass, so `.accessibilityHidden` cannot remove it: omit the whole
-                    // notice while the modal hold menu is up, as with Start/End Trip (ROOM-03, #437).
-                    if isLocationImprecise && heldParticipantID == nil { PreciseLocationNotice() }
+                    // Keep the notice and its space: removing it reflowed the overview and participants. Only its
+                    // glass Settings button leaves the tree, since hidden ancestors cannot remove glass (ROOM-03).
+                    if isLocationImprecise {
+                        PreciseLocationNotice(isHolding: heldParticipantID != nil)
+                    }
                     TripRoomOverview(
                         startName: viewModel.startPoint?.name,
                         destinationName: viewModel.destination?.name,

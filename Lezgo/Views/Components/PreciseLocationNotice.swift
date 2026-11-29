@@ -16,6 +16,9 @@ struct PreciseLocationNotice: View {
     /// Lezgo's own page in the Settings app (the value of `UIApplication.openSettingsURLString`).
     private static let settingsURL = URL(string: "app-settings:")
 
+    /// While the hold menu is up the card and its space stay, but its glass button stops being a control (#437).
+    var isHolding: Bool = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label {
@@ -40,6 +43,9 @@ struct PreciseLocationNotice: View {
                 }
                 .lezgoGlassButton(.main)
                 .padding(.top, 4)
+                .allowsHitTesting(!isHolding)
+                // The room's container-level hiding cannot remove a glass button, so hide this one directly.
+                .accessibilityHidden(isHolding)
             }
         }
         .padding()

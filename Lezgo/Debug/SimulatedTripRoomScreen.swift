@@ -16,6 +16,9 @@ struct SimulatedTripRoomScreen: View {
     static let leaderEndsTripDelayArgument = "-LeaderEndsTripDelay"
     /// Holds this phone's own End/Exit in flight, so UI tests can check the room before it closes (ROOM-02).
     static let leaveDelayArgument = "-LeaveDelay"
+    /// Renders the room at the largest text size so UI tests can measure its layout without changing the simulator
+    /// (#437). Without it the room is pinned to `large`, so a test never inherits the simulator's text setting.
+    static let accessibility5Argument = "-ForceAccessibility5"
 
     let myParticipantID: UUID
     let leaderEndsTrip: Bool
@@ -61,6 +64,9 @@ struct SimulatedTripRoomScreen: View {
                     onRoomDismiss: { isRoomClosed = true }
                 )
                 .environment(\.tripService, tripService)
+                .dynamicTypeSize(
+                    ProcessInfo.processInfo.arguments.contains(Self.accessibility5Argument) ? .accessibility5 : .large
+                )
                 .task { await EndTripAsLeader() }
                 .fullScreenCover(isPresented: $isShowingMap) {
                     TripMapView(

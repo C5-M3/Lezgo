@@ -162,4 +162,66 @@ final class TripRoomHoldMenuUITests: TripRoomUITestCase {
         XCTAssertFalse(app.buttons["Open Settings"].exists, "Precise Location's glass button stayed behind the menu")
         Attach(named: "Hold menu with the Precise Location notice hidden from VoiceOver")
     }
+
+    /// The bottom action keeps the glass button's real height while the menu is up, so a lobby scrolled to the bottom
+    /// does not jump when the inset is resized (#437). At AX5 that button is taller than the reserved 56 pt row.
+    @MainActor
+    func testBottomActionKeepsItsFrameWhileHoldingAtAX5() throws {
+        Launch(debugScreen: "tripRoomLeader", extraArguments: ["-ForceAccessibility5", "-RevealRoomForLayout"])
+
+        let bottomAction = app.descendants(matching: .any).matching(identifier: "TripRoomBottomAction").firstMatch
+        XCTAssertTrue(bottomAction.waitForExistence(timeout: 10))
+        let startTrip = app.buttons["Start Trip"]
+        XCTAssertTrue(startTrip.waitForExistence(timeout: 10))
+
+        let before = bottomAction.frame
+        let buttonHeight = startTrip.frame.height
+        XCTAssertGreaterThan(buttonHeight, 90, "The AX5 glass button must be taller than the old 56 pt row")
+        XCTAssertGreaterThan(before.height, 90, "AX5 must set the inset from the glass button, not the 56 pt row")
+
+        app.HoldAvatar(named: "Agus")
+        XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 3))
+
+        let after = bottomAction.frame
+        XCTAssertEqual(after.height, before.height, accuracy: 1, "The bottom inset shrank while the menu was open")
+        XCTAssertEqual(after.origin.y, before.origin.y, accuracy: 1, "The bottom inset moved while the menu was open")
+        XCTAssertGreaterThanOrEqual(after.height, buttonHeight, "The inset must still fit the AX5 button")
+        Attach(named: "Hold menu at AX5 with the bottom inset kept")
+    }
+
+    /// Keeping the Precise Location card while only its Settings button leaves the tree must not reflow the page:
+    /// the overview and the participants keep their positions while the menu is open (#437).
+    @MainActor
+    func testHoldingKeepsPreciseLocationNoticeLayout() throws {
+        Launch(
+            debugScreen: "tripRoomLeader",
+            extraArguments: ["-ForceImpreciseLocation", "-RevealRoomForLayout"]
+        )
+
+        XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10))
+        // Let the helper scroll the held avatar into view before measuring, so its scroll is not read as a reflow.
+        let avatar = app.ParticipantAvatar(named: "Agus")
+        XCTAssertTrue(avatar.isHittable)
+
+        let overview = app.staticTexts["Overview"]
+        let participants = app.staticTexts["Participants"]
+        XCTAssertTrue(overview.exists)
+        XCTAssertTrue(participants.exists)
+        let overviewBefore = overview.frame
+        let participantsBefore = participants.frame
+
+        avatar.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Open Settings"].exists, "Precise Location's glass button stayed behind the menu")
+
+        XCTAssertEqual(overview.frame.origin.y, overviewBefore.origin.y, accuracy: 1, "Overview moved while held")
+        XCTAssertEqual(overview.frame.height, overviewBefore.height, accuracy: 1, "Overview resized while held")
+        XCTAssertEqual(
+            participants.frame.origin.y, participantsBefore.origin.y, accuracy: 1, "Participants moved while held"
+        )
+        XCTAssertEqual(
+            participants.frame.height, participantsBefore.height, accuracy: 1, "Participants resized while held"
+        )
+        Attach(named: "Hold menu with the Precise Location card kept in place")
+    }
 }
