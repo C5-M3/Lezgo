@@ -8,6 +8,33 @@
 import Foundation
 
 extension MapViewModel {
+    /// Starts `CreateTrip` on a tracked task. Back cancels that task through `CancelCreateTrip`, so a trip the user
+    /// left cannot save itself and open a Trip Room on a screen that no longer exists.
+    /// - Returns: The task, so callers can await it and tests can inspect its cancellation.
+    func StartCreateTrip(
+        using service: (any TripService)? = nil,
+        onCreated: ((TripSession) -> Void)? = nil
+    ) -> Task<Void, Never> {
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let session = try await self.CreateTrip(using: service)
+                guard Task.isCancelled == false else { return }
+                onCreated?(session)
+            } catch {
+                // CreateTrip already put the failure in errorMessage for the view to show.
+            }
+        }
+        createTask = task
+        return task
+    }
+
+    /// Cancels an in-flight creation. Safe to call when no creation is running.
+    func CancelCreateTrip() {
+        createTask?.cancel()
+        createTask = nil
+    }
+
     /// Creates a trip in `LOBBY` with the current route plan, registers the current user as leader,
     /// saves the summary to active trip storage, and stores the session in `createdSession`.
     @discardableResult
@@ -38,6 +65,8 @@ extension MapViewModel {
                 distanceText: distanceStr,
                 estimatedDuration: totalDuration > 0 ? totalDuration : nil
             )
+            // The service can answer after Back cancelled the task; nothing may be saved at that point.
+            guard Task.isCancelled == false else { throw CancellationError() }
             activeTripStorage.SaveActiveTrip(summary)
             createdSession = session
             errorMessage = nil

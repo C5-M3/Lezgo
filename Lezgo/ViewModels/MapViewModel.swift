@@ -45,6 +45,8 @@ final class MapViewModel {
     // MARK: - Trip Creation State
     var isCreatingTrip: Bool = false
     var createdSession: TripSession?
+    /// The in-flight trip creation. Back cancels it so a trip the user left cannot save itself afterwards.
+    var createTask: Task<Void, Never>?
 
     // MARK: - Computed Trip & Map State
     var routeLegs: [RouteLeg] = []

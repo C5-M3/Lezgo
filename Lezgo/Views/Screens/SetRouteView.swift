@@ -330,6 +330,7 @@ extension SetRouteView {
     }
 
     func HandleBack() {
+        viewModel.CancelCreateTrip()
         viewModel.clearDestinationSearch()
         if let onBack {
             onBack()
@@ -344,15 +345,10 @@ extension SetRouteView {
         if let onNext {
             onNext()
         } else {
-            Task {
-                do {
-                    let session = try await viewModel.CreateTrip(using: tripService)
-                    if let onTripCreated {
-                        viewModel.createdSession = nil
-                        onTripCreated(session)
-                    }
-                } catch {
-                    // Handled via viewModel.errorMessage alert
+            viewModel.createTask = viewModel.StartCreateTrip(using: tripService) { session in
+                if let onTripCreated {
+                    viewModel.createdSession = nil
+                    onTripCreated(session)
                 }
             }
         }

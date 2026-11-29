@@ -35,6 +35,9 @@ final class MockTripService: TripService {
     var nextSaveRouteFailure: TripServiceError?
     /// Runs while `SaveRoute` is on its way, before the route is recorded.
     var whileSavingRoute: (() async -> Void)?
+    /// When set, runs while `CreateTrip` is on its way and makes it answer with the last live state. Without it,
+    /// `CreateTrip` keeps throwing `.notAllowed` as before.
+    var whileCreatingTrip: (() async -> Void)?
     /// When set, the next `SetAlert` throws it once.
     var nextAlertFailure: TripServiceError?
     /// When set, the next `AdvanceCheckpoint` throws it once.
@@ -101,7 +104,10 @@ final class MockTripService: TripService {
     }
 
     func CreateTrip(plan: TripPlan, profile: ParticipantProfile?) async throws -> TripSession {
-        throw TripServiceError.notAllowed
+        guard whileCreatingTrip != nil else { throw TripServiceError.notAllowed }
+        await whileCreatingTrip?()
+        guard let state = states.last else { throw TripServiceError.notFound }
+        return TripSession(myParticipantID: SampleTrip.agusID, state: state)
     }
 
     func JoinTrip(roomCode: String, profile: ParticipantProfile?) async throws -> TripSession {
