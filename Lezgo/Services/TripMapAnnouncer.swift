@@ -62,6 +62,7 @@ struct TripMapAnnouncer {
             announcedBanners.removeAll()
             return nil
         }
+        announcedBanners = announcedBanners.filter { $0 == banner }
         guard announcedBanners.insert(banner).inserted else { return nil }
         return .alert(message: String(localized: banner.message))
     }
