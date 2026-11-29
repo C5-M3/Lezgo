@@ -8,8 +8,8 @@
 import XCTest
 
 /// Shared setup and gestures for the Trip Room UI suites. A cold simulator asks for location as soon as the room
-/// starts sharing it, so the monitor answers that once and each `Launch` taps once to give it a chance to run.
-/// Not final by design: `TripRoomStartTripUITests` and `TripRoomExitUITests` inherit it.
+/// starts sharing it, so the interruption monitor answers that alert when it appears. Not final by design:
+/// `TripRoomStartTripUITests`, `TripRoomExitUITests` and `TripRoomHoldMenuUITests` inherit it.
 class TripRoomUITestCase: XCTestCase {
     var app = XCUIApplication()
 
@@ -53,10 +53,30 @@ class TripRoomUITestCase: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-DebugScreen", debugScreen] + extraArguments
         app.launch()
-        // The room has loaded, so CoreLocation has had a chance to ask. Tap once to let the interruption monitor
-        // answer a prompt that is already up, before the test touches a control it would otherwise consume.
+        // Wait for the room before a test touches a control. A system prompt is answered by the interruption monitor
+        // registered in setUpWithError; a blind tap can instead hit the Precise Location notice's Settings button
+        // and launch Settings (#437).
         _ = app.buttons["Add participants"].waitForExistence(timeout: 10)
-        app.tap()
+    }
+
+    /// Scrolls until the avatar's whole cell clears the bottom inset. `press` uses the cell's centre, which can land
+    /// on a button in the inset when the Precise Location notice pushes the cell down (#437). Launch with
+    /// `-RevealRoomForLayout` so the inset has the identifier this measures.
+    @discardableResult
+    func ScrollAvatarAboveBottomAction(named name: String) -> XCUIElement {
+        let avatar = app.ParticipantAvatar(named: name)
+        let inset = app.descendants(matching: .any).matching(identifier: "TripRoomBottomAction").firstMatch
+        XCTAssertTrue(inset.waitForExistence(timeout: 10))
+        for _ in 0..<8 where avatar.frame.maxY > inset.frame.minY {
+            app.swipeUp()
+        }
+        XCTAssertLessThanOrEqual(avatar.frame.maxY, inset.frame.minY, "\(name)'s cell still overlaps the bottom action")
+        return avatar
+    }
+
+    /// Holds an avatar whose whole cell clears the bottom inset (#437).
+    func HoldAvatarAboveBottomAction(named name: String) {
+        ScrollAvatarAboveBottomAction(named: name).press(forDuration: 1.2)
     }
 
     func Attach(named name: String) {

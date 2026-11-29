@@ -91,6 +91,33 @@ final class TripRoomStartTripUITests: TripRoomUITestCase {
         AssertUnavailable(app.buttons["Start Trip"], "Start Trip came back on Home")
     }
 
+    /// While leaving, the bottom action renders no row, so it must give up the measured Start Trip height instead of
+    /// keeping a spacer for it (#437).
+    @MainActor
+    func testBottomActionCollapsesWhileLeaving() throws {
+        Launch(
+            debugScreen: "tripRoomLeader",
+            extraArguments: ["-LeaveDelay", leaveDelay, "-RevealRoomForLayout"]
+        )
+
+        let bottomAction = app.descendants(matching: .any).matching(identifier: "TripRoomBottomAction").firstMatch
+        XCTAssertTrue(bottomAction.waitForExistence(timeout: 10))
+        let lobbyHeight = bottomAction.frame.height
+        XCTAssertGreaterThan(lobbyHeight, 40, "The Start Trip row must reserve its height in the lobby")
+
+        TapWhenReady(app.buttons["End Trip"])
+        app.dialog.buttons["Confirm"].tap()
+        XCTAssertFalse(app.dialog.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Participants"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["Lead a trip"].exists, "The room closed before the leave could be inspected")
+
+        let leavingHeight = bottomAction.frame.height
+        XCTAssertLessThan(leavingHeight, lobbyHeight - 40, "The leaving state kept the Start Trip spacer")
+        AssertUnavailable(app.buttons["Start Trip"], "Start Trip stayed in the leaving state")
+        XCTAssertGreaterThan(leavingHeight, 8, "The leaving state removed the strip's own padding")
+        Attach(named: "Bottom action collapsed while leaving")
+    }
+
     private let notReadyWarning = "Some participants are not yet ready, are you sure you want to start the trip?"
     /// Long enough to inspect the held room after the confirmation, short enough to keep the test quick.
     private let leaveDelay = "8"
