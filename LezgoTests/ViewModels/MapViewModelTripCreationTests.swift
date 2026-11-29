@@ -207,4 +207,49 @@ struct MapViewModelTripCreationTests {
         #expect(viewModel.createdSession == nil)
         #expect(viewModel.errorMessage != nil)
     }
+
+    /// Holds `CreateTrip` at the service boundary until the test lets it finish, so Back can cancel while it is
+    /// in flight. Unlike a sleep, it never depends on timing.
+    private final class Gate: @unchecked Sendable {
+        private let stream: AsyncStream<Void>
+        private let continuation: AsyncStream<Void>.Continuation
+        private var isOpen = false
+
+        init() {
+            (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+        }
+
+        func wait() async {
+            guard !isOpen else { return }
+            for await _ in stream { return }
+        }
+
+        func open() {
+            isOpen = true
+            continuation.yield()
+            continuation.finish()
+        }
+    }
+
+    @Test func BackCancellationStopsAnInFlightCreateTrip() async throws {
+        let service = MockTripService(states: [Fixtures.State()])
+        let gate = Gate()
+        service.whileCreatingTrip = { await gate.wait() }
+        let storage = FakeActiveTripStorage()
+        let viewModel = MapViewModel(tripService: service, activeTripStorage: storage)
+        SetValidRoute(viewModel)
+
+        let task = viewModel.StartCreateTrip(using: service)
+        await Task.yield()
+        #expect(viewModel.isCreatingTrip)
+
+        viewModel.CancelCreateTrip()
+        gate.open()
+        await task.value
+
+        #expect(task.isCancelled)
+        #expect(storage.storedSummary == nil)
+        #expect(viewModel.createdSession == nil)
+        #expect(viewModel.isCreatingTrip == false)
+    }
 }
