@@ -9,19 +9,12 @@ import XCTest
 
 /// The menu of a held avatar and Edit Profile (US-04, "Manage participants"; US-05, "Remove members"). These run as
 /// UI tests because a hold, the menu and the sheet are SwiftUI behavior that a view model test cannot see.
-final class TripRoomHoldMenuUITests: XCTestCase {
-    private var app = XCUIApplication()
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripRoomLeader"]
-        app.launch()
-    }
-
+final class TripRoomHoldMenuUITests: TripRoomUITestCase {
     /// "Cancel" keeps Budi; "Remove" takes Budi out of the trip.
     @MainActor
     func testRemoveFromTripRemovesTheMemberOnlyAfterConfirming() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         app.HoldAvatar(named: "Budi")
         let remove = app.buttons["Remove from Trip"]
         XCTAssertTrue(remove.waitForExistence(timeout: 3))
@@ -48,6 +41,8 @@ final class TripRoomHoldMenuUITests: XCTestCase {
     /// The leader cannot remove or hand over to themselves, so their own menu has only "Edit Details".
     @MainActor
     func testLeaderHoldingTheirOwnAvatarSeesOnlyEditDetails() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         app.HoldAvatar(named: "Agus")
 
         XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 3))
@@ -57,9 +52,7 @@ final class TripRoomHoldMenuUITests: XCTestCase {
 
     @MainActor
     func testMemberHoldingTheirOwnAvatarSeesOnlyEditDetails() throws {
-        app.terminate()
-        app.launchArguments = ["-DebugScreen", "tripRoomMember"]
-        app.launch()
+        Launch(debugScreen: "tripRoomMember")
 
         app.HoldAvatar(named: "Budi")
 
@@ -71,9 +64,7 @@ final class TripRoomHoldMenuUITests: XCTestCase {
 
     @MainActor
     func testMemberHoldingSomeoneElseGetsNoMenu() throws {
-        app.terminate()
-        app.launchArguments = ["-DebugScreen", "tripRoomMember"]
-        app.launch()
+        Launch(debugScreen: "tripRoomMember")
 
         app.HoldAvatar(named: "Agus")
 
@@ -83,6 +74,8 @@ final class TripRoomHoldMenuUITests: XCTestCase {
     /// Tapping an avatar does nothing: only a hold opens something.
     @MainActor
     func testTappingAnAvatarDoesNothing() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         app.ParticipantAvatar(named: "Budi").tap()
 
         XCTAssertFalse(app.buttons["Save"].waitForExistence(timeout: 2))
@@ -93,6 +86,8 @@ final class TripRoomHoldMenuUITests: XCTestCase {
     /// Picking another avatar and saving shows it in Participants.
     @MainActor
     func testChosenAvatarShowsInParticipants() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         app.HoldAvatar(named: "Budi")
         app.buttons["Edit Details"].tap()
         XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 3))
@@ -113,6 +108,8 @@ final class TripRoomHoldMenuUITests: XCTestCase {
     /// Scrolling the avatars chooses the one in the middle: there is no select button, and the list has no end.
     @MainActor
     func testScrollingChoosesTheAvatarInTheMiddle() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         app.HoldAvatar(named: "Budi")
         app.buttons["Edit Details"].tap()
         let chosen = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'avatar' AND isSelected == true"))
@@ -130,10 +127,16 @@ final class TripRoomHoldMenuUITests: XCTestCase {
         Attach(named: "Edit Profile after scrolling the avatars")
     }
 
-    private func Attach(named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+    /// The overlay claims `.isModal`, so the room behind it must not stay in the accessibility tree (ROOM-03, #394).
+    @MainActor
+    func testHeldAvatarMenuHidesBackgroundControlsFromAccessibility() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
+        app.HoldAvatar(named: "Budi")
+        XCTAssertTrue(app.buttons["Remove from Trip"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Start Trip"].exists, "Start Trip stayed behind the modal menu")
+        XCTAssertFalse(app.buttons["Add participants"].exists, "Add participants stayed behind the modal menu")
+        XCTAssertFalse(app.buttons["End Trip"].exists, "End Trip stayed behind the modal menu")
+        Attach(named: "Hold menu with the room hidden from VoiceOver")
     }
 }
