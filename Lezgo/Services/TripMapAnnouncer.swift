@@ -13,8 +13,8 @@ import Foundation
 struct TripMapAnnouncer {
     /// The turn being announced and how much of it has been said.
     private var turn: Turn?
-    /// Banners and notices already announced. Each is announced once while it stays; once nothing is shown, it can
-    /// be announced again when it happens again.
+    /// The banner already announced. It is spoken once while it stays; once it ends or another banner replaces it,
+    /// the same banner can be spoken again when it happens again.
     private var announcedBanners: Set<TripMapAlerts.Banner> = []
     private var announcedNotices: Set<TripMapNotice> = []
 
