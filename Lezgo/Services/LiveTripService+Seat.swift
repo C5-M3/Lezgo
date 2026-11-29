@@ -105,9 +105,20 @@ extension LiveTripService {
                 // belongs to #389.
                 throw claimError
             }
-            if isAnotherPhonesCar {
-                try? await database.Delete(records.map(\.recordID))
+            guard isAnotherPhonesCar, records.isEmpty == false else { throw claimError }
+            // #389: the live seat proved these records are unused, so a failed rollback must be retried and reported
+            // rather than silently leaving a trip with no seat owner that another phone could join.
+            var cleanupError: (any Error)?
+            for _ in 0..<Self.cleanupAttempts {
+                do {
+                    try await database.Delete(records.map(\.recordID))
+                    cleanupError = nil
+                    break
+                } catch {
+                    cleanupError = error
+                }
             }
+            if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
             throw claimError
         }
     }
@@ -133,6 +144,7 @@ extension LiveTripService {
     }
 
     private static let seatClaimAttempts = 3
+    private static let cleanupAttempts = 3
 
     private func IsLive(_ seat: TripSeat) async throws -> Bool {
         try await LiveSeat() == seat
