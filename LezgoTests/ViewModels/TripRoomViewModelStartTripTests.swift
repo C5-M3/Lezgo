@@ -254,4 +254,27 @@ struct TripRoomViewModelStartTripTests {
         #expect(viewModel.wasRemovedFromTrip == false)
         task.cancel()
     }
+
+    /// The leader must not be able to start a trip that is being cancelled or has just been cancelled (ROOM-02).
+    @Test func CanStartTripIsFalseWhileLeavingAndAfterLeaving() async throws {
+        let state = SampleTrip.State(status: .lobby)
+        let service = MockTripService(states: [state])
+        let viewModel = TripRoomViewModel(
+            tripService: service,
+            tripID: SampleTrip.tripID,
+            myParticipantID: SampleTrip.agusID,
+            initialState: state,
+            activeTripStorage: FakeActiveTripStorage()
+        )
+        #expect(viewModel.isCurrentUserLeader)
+        #expect(viewModel.canStartTrip == true)
+
+        var wasDisabledDuringLeave = false
+        service.whileLeaving = { wasDisabledDuringLeave = viewModel.canStartTrip == false }
+        try await viewModel.LeaveTrip()
+
+        #expect(wasDisabledDuringLeave)
+        #expect(viewModel.hasLeft)
+        #expect(viewModel.canStartTrip == false)
+    }
 }

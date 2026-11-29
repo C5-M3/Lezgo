@@ -65,6 +65,34 @@ final class TripRoomStartTripUITests: XCTestCase {
         XCTAssertTrue(startTrip.isHittable)
     }
 
+    /// Once the leader confirms End Trip, the Start Trip action must not stay available for a second tap (ROOM-02).
+    @MainActor
+    func testStartTripIsUnavailableAfterEndTripConfirmation() throws {
+        addUIInterruptionMonitor(withDescription: "Location access") { alert in
+            let allow = alert.buttons.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Allow While Using")
+            ).firstMatch
+            guard allow.exists else { return false }
+            allow.tap()
+            return true
+        }
+
+        let startTrip = app.buttons["Start Trip"]
+        XCTAssertTrue(startTrip.waitForExistence(timeout: 5))
+        // Let a location prompt be answered before a control underneath it is tapped.
+        app.tap()
+
+        app.buttons["End Trip"].tap()
+        let confirm = app.dialog.buttons["Confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        confirm.tap()
+
+        XCTAssertFalse(app.dialog.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Lead a trip"].waitForExistence(timeout: 5))
+        // The room closes on a confirmed leave; a Start Trip action must not be left available in either state.
+        XCTAssertFalse(startTrip.exists && startTrip.isEnabled)
+    }
+
     private let notReadyWarning = "Some participants are not yet ready, are you sure you want to start the trip?"
 
     private func Attach(named name: String) {
