@@ -29,6 +29,7 @@ final class DraftTripViewModel {
     var errorMessage: String?
     var isPresentingError: Bool = false
     var wasCancelledByLeader: Bool = false
+    var wasEndedWhileListening: Bool = false
 
     // MARK: - Initializer
 
@@ -126,6 +127,10 @@ final class DraftTripViewModel {
         String(localized: "Your last trip was cancelled by leader")
     }
 
+    var endedTitle: String {
+        String(localized: "Your last trip has ended.")
+    }
+
     // MARK: - User Actions
 
     func TapNewTrip() {
@@ -193,11 +198,13 @@ final class DraftTripViewModel {
         for await state in tripService.TripUpdates(tripID: summary.tripID) {
             if state.trip.status == .ended || state.trip.status == .cancelled {
                 storage.ClearActiveTrip()
-                if !isLeader {
-                    isConfirmingNewTrip = false
+                isConfirmingNewTrip = false
+                summary.status = state.trip.status
+                if isLeader {
+                    wasEndedWhileListening = true
+                } else {
                     wasCancelledByLeader = true
                 }
-                summary.status = state.trip.status
                 return
             }
             Apply(state)

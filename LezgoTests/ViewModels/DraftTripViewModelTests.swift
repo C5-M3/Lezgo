@@ -325,13 +325,14 @@ struct DraftTripViewModelTests {
         let storage = FakeActiveTripStorage(initial: summary)
         let viewModel = DraftTripViewModel(summary: summary, tripService: leaderService, storage: storage)
         viewModel.TapNewTrip()
-        let listeningTask = Task { await viewModel.Listen() }
+        _ = Task { await viewModel.Listen() }
         await Task.yield()
         try await otherPhone.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
-        for _ in 0..<10 where viewModel.isConfirmingNewTrip { await Task.yield() }
-        #expect(viewModel.isConfirmingNewTrip == false)
+        for _ in 0..<10 where !viewModel.wasEndedWhileListening { await Task.yield() }
+        #expect(viewModel.wasEndedWhileListening == true && viewModel.isConfirmingNewTrip == false)
         #expect(viewModel.summary.status == .cancelled || viewModel.summary.status == .ended)
+        #expect(viewModel.endedTitle == "Your last trip has ended.")
+        #expect(viewModel.endedTitle != "The leader ended the trip.")
         #expect(storage.storedSummary == nil)
-        listeningTask.cancel()
     }
 }

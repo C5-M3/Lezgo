@@ -174,6 +174,13 @@ struct DraftTripView: View {
             onConfirm: onTripEnded
         )
         .confirmDialog(
+            isPresented: $bindableViewModel.wasEndedWhileListening,
+            title: Text(verbatim: viewModel.endedTitle),
+            cancelTitle: nil,
+            confirmTitle: "OK",
+            onConfirm: onTripEnded
+        )
+        .confirmDialog(
             isPresented: $bindableViewModel.isPresentingError,
             title: Text(verbatim: viewModel.errorMessage ?? ""),
             cancelTitle: nil,
