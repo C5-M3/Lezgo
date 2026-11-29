@@ -159,10 +159,22 @@ struct TripRecordReader {
         return try await Participants(of: tripID)
     }
 
+    /// A member read by record ID, so a query index that has not caught up cannot hide someone who just joined (#385).
+    /// A stray record from another trip is not a member here.
+    func KnownParticipant(_ id: UUID, of tripID: UUID) async throws -> Participant? {
+        let records = try await database.Fetch([TripRecordMapper.RecordID(id)])
+        return Self.InTrip(records, of: tripID).first
+    }
+
     /// The members in `known` that still belong to the trip, read by record ID in one request, in the same order.
     /// A member who left is gone, and a stray record left by a removed member's last position has no trip.
     func KnownParticipants(_ known: [Participant], of tripID: UUID) async throws -> [Participant] {
-        try await database.Fetch(known.map { TripRecordMapper.RecordID($0.id) })
+        let records = try await database.Fetch(known.map { TripRecordMapper.RecordID($0.id) })
+        return Self.InTrip(records, of: tripID)
+    }
+
+    private static func InTrip(_ records: [CKRecord], of tripID: UUID) -> [Participant] {
+        records
             .compactMap { try? TripRecordMapper.MakeParticipant(from: $0) }
             .filter { $0.tripID == tripID }
     }

@@ -144,7 +144,8 @@ final class LiveTripService: TripService {
         try await Run {
             let (trip, record) = try await reader.OpenTrip(tripID)
             guard trip.leaderParticipantID == expectedLeaderID else { throw TripServiceError.conflict }
-            guard try await reader.Participants(of: tripID).contains(where: { $0.id == newLeaderID }) else {
+            // A new member may be missing from the query index for a few seconds; the record by ID is fresh (#385).
+            guard try await reader.KnownParticipant(newLeaderID, of: tripID) != nil else {
                 throw TripServiceError.notFound
             }
             var changed = trip

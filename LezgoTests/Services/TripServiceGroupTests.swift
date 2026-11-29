@@ -98,6 +98,59 @@ struct TripServiceGroupTests {
         }
     }
 
+    /// A real participant of another trip is not a member here; ID lookup alone is not enough (#385).
+    @Test(arguments: TripPhones.Kind.allCases)
+    func NewLeaderMustBeInThisTripNotAnother(kind: TripPhones.Kind) async throws {
+        let phones = TripPhones(kind)
+        let created = try await phones.agus.CreateTrip(
+            plan: TripPlanFixtures.tunjunganToPakuwon,
+            profile: TripPlanFixtures.agusProfile
+        )
+        _ = try await phones.budi.JoinTrip(
+            roomCode: created.state.trip.roomCode,
+            profile: TripPlanFixtures.budiProfile
+        )
+        let other = try await phones.citra.CreateTrip(
+            plan: TripPlanFixtures.tunjunganToPakuwon,
+            profile: TripPlanFixtures.citraProfile
+        )
+
+        await #expect(throws: TripServiceError.notFound) {
+            try await phones.agus.SetLeader(
+                other.myParticipantID,
+                tripID: created.state.trip.id,
+                replacing: created.myParticipantID
+            )
+        }
+        let state = try await phones.agus.FetchTrip(tripID: created.state.trip.id)
+        #expect(state.trip.leaderParticipantID == created.myParticipantID)
+    }
+
+    /// A member who joined after the query index froze is still in the trip, read by record ID (#385).
+    @Test(arguments: TripPhones.Kind.allCases)
+    func SetLeaderFindsAMemberWhoJoinedAfterTheQueryIndexFroze(kind: TripPhones.Kind) async throws {
+        let phones = TripPhones(kind)
+        let created = try await phones.agus.CreateTrip(
+            plan: TripPlanFixtures.tunjunganToPakuwon,
+            profile: TripPlanFixtures.agusProfile
+        )
+        phones.server?.FreezeQueryIndex()
+        let joined = try await phones.budi.JoinTrip(
+            roomCode: created.state.trip.roomCode,
+            profile: TripPlanFixtures.budiProfile
+        )
+
+        try await phones.agus.SetLeader(
+            joined.myParticipantID,
+            tripID: created.state.trip.id,
+            replacing: created.myParticipantID
+        )
+
+        // `TripState.leader` comes from the participant query, which is frozen here; the trip record is not.
+        let state = try await phones.agus.FetchTrip(tripID: created.state.trip.id)
+        #expect(state.trip.leaderParticipantID == joined.myParticipantID)
+    }
+
     @Test(arguments: TripPhones.Kind.allCases)
     func MemberExitsAndDisappearsFromTheTrip(kind: TripPhones.Kind) async throws {
         let phones = TripPhones(kind)
