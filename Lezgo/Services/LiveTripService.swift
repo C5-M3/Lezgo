@@ -134,9 +134,14 @@ final class LiveTripService: TripService {
         try await Run {
             _ = try await reader.OpenTrip(tripID, by: leaderID)
             guard participantIDs.contains(leaderID) == false else { throw TripServiceError.notAllowed }
-            // A member who just joined can be missing from the query index; delete the requested IDs directly.
-            // A record deleted a moment earlier is reported as `.unknownItem`, which `Delete` ignores.
-            try await database.Delete(participantIDs.map { TripRecordMapper.RecordID($0) })
+            // Read fresh by record ID, not the lagging query: a just-joined member can be hidden by the index,
+            // and an already-deleted record is simply absent. Only real participants of this trip are deleted,
+            // so an ID from another trip (or another record type) cannot remove that record (#445).
+            let records = try await database.Fetch(participantIDs.map { TripRecordMapper.RecordID($0) })
+            let removable = records
+                .filter { (try? TripRecordMapper.MakeParticipant(from: $0).tripID) == tripID }
+                .map(\.recordID)
+            try await database.Delete(removable)
         }
     }
 
