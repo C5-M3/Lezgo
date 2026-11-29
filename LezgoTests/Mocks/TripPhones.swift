@@ -29,6 +29,8 @@ struct TripPhones {
     let agus: any TripService
     let budi: any TripService
     let citra: any TripService
+    /// The shared fake server, so a test can freeze the query index like a lagging CloudKit one. Nil for in-memory.
+    let server: FakeCloudServer?
 
     init(_ kind: Kind) {
         let userRecordNames = ["_agus0001", "_budi7F3A", "_citra42C"]
@@ -39,6 +41,7 @@ struct TripPhones {
             phones = userRecordNames.map { name in
                 InMemoryTripService(store: store, userRecordID: name, clock: { TripFixtures.now })
             }
+            server = nil
         case .live:
             let server = FakeCloudServer()
             phones = userRecordNames.map { name in
@@ -48,6 +51,7 @@ struct TripPhones {
                     pollInterval: .milliseconds(5)
                 )
             }
+            self.server = server
         }
         agus = phones[0]
         budi = phones[1]
