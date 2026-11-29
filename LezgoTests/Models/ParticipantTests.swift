@@ -47,4 +47,42 @@ struct ParticipantTests {
 
         #expect(budi.IsOnline(at: TripFixtures.now))
     }
+
+    @Test func MemberIDIsStablePerAccountAndTrip() {
+        let tripID = UUID()
+        let id = Participant.MemberID(forAccount: "_agus0001", in: tripID)
+
+        #expect(id == Participant.MemberID(forAccount: "_agus0001", in: tripID))
+        #expect(id != Participant.MemberID(forAccount: "_budi7F3A", in: tripID))
+        #expect(id != Participant.MemberID(forAccount: "_agus0001", in: UUID()))
+    }
+
+    /// A golden value for the CloudKit record name of this account's member in this trip (ADR 0031).
+    @Test func MemberIDIsTheCloudKitRecordName() throws {
+        let tripID = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+
+        #expect(
+            Participant.MemberID(forAccount: "_agus0001", in: tripID).uuidString
+                == "F47BEDF9-8B82-13AA-E627-A9F72995FD2D"
+        )
+    }
+
+    @Test func JoiningDerivesTheMemberIDWhenNoneIsGiven() {
+        let tripID = UUID()
+        let member = Participant.Joining(
+            tripID: tripID, userRecordID: "_agus0001", profile: nil, isLeader: false, at: TripFixtures.now
+        )
+        let leader = Participant.Joining(
+            tripID: tripID, userRecordID: "_agus0001", profile: nil, isLeader: true, at: TripFixtures.now
+        )
+        let explicitID = UUID()
+        let explicit = Participant.Joining(
+            id: explicitID, tripID: tripID, userRecordID: "_agus0001", profile: nil,
+            isLeader: false, at: TripFixtures.now
+        )
+
+        #expect(member.id == Participant.MemberID(forAccount: "_agus0001", in: tripID))
+        #expect(leader.id != member.id)
+        #expect(explicit.id == explicitID)
+    }
 }

@@ -92,6 +92,7 @@ final class InMemoryTripService: TripService {
             return TripSession(myParticipantID: existing.id, state: state)
         }
         let member = Participant.Joining(
+            id: Participant.MemberID(forAccount: userRecordID, in: state.trip.id),
             tripID: state.trip.id,
             userRecordID: userRecordID,
             profile: profile.map { state.WithoutTakenName($0) },

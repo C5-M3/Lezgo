@@ -97,6 +97,7 @@ final class LiveTripService: TripService {
             }
             let taken = try await Run { try await reader.LoadState(tripID: trip.id) }
             let member = Participant.Joining(
+                id: Participant.MemberID(forAccount: me, in: trip.id),
                 tripID: trip.id, userRecordID: me, profile: profile.map { taken.WithoutTakenName($0) },
                 isLeader: false, at: clock()
             )
