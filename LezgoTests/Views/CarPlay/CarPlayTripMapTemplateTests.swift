@@ -52,5 +52,10 @@ struct CarPlayTripMapTemplateTests {
         template.mapTemplateDidCancelNavigation(template.mapTemplate)
 
         #expect(CancelTripSpy.calls == 1)
+        #expect(viewModel.guidance == .cancelledByCarPlay)
+        #expect(viewModel.canResumeGuidance)
+
+        template.mapTemplateDidCancelNavigation(template.mapTemplate)
+        #expect(CancelTripSpy.calls == 1)
     }
 }
