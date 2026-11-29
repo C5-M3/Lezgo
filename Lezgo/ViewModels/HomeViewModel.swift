@@ -289,9 +289,9 @@ final class HomeViewModel {
 
     /// Reads the room code from an invite link (US-02). Any other link is ignored, so a bad link never clears a code.
     /// With a trip open on screen the link is ignored too: Join Trip would open behind the trip, with its keyboard
-    /// up over it (US-03: one trip at a time).
+    /// up over it (US-03: one trip at a time). A saved draft trip covering Home blocks the link the same way.
     func OpenInviteLink(_ url: URL) {
-        guard activeTripSession == nil, activeMapSession == nil,
+        guard activeTripSession == nil, activeMapSession == nil, activeDraftTrip == nil,
               let roomCode = InviteLink.RoomCode(from: url) else { return }
         inviteRoomCode = roomCode
     }
