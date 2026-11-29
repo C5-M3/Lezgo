@@ -7,6 +7,7 @@
 
 import CloudKit
 import Foundation
+import OSLog
 
 /// The `TripService` that syncs trips between phones through the CloudKit public database (ADR 0014).
 ///
@@ -18,6 +19,7 @@ final class LiveTripService: TripService {
     private let clock: () -> Date
     let pollInterval: Duration
     private let makeRoomCode: () -> String
+    private let logger = Logger(subsystem: "com.nathansudiara.Lezgo", category: "LiveTripService")
     private var userRecordName: String?
     /// The session this phone holds in each trip it joined, to tell when another phone takes the seat (ADR 0031).
     var heldSessions: [UUID: UUID] = [:]
@@ -328,9 +330,9 @@ final class LiveTripService: TripService {
 
 extension LiveTripService {
     /// Clears the new leader's old alert up to `alertClearAttempts` times. The handover is already committed, so a
-    /// failed clear is never thrown: a stale alert is better than reporting a false handover failure (#388).
+    /// failed clear is logged rather than thrown: a stale alert is better than a false handover failure (#388).
     private func ClearLeaderAlert(_ participantID: UUID) async {
-        for _ in 0..<Self.alertClearAttempts {
+        for attempt in 1...Self.alertClearAttempts {
             do {
                 let record = try await database.Fetch(TripRecordMapper.RecordID(participantID))
                 var participant = try TripRecordMapper.MakeParticipant(from: record)
@@ -341,6 +343,9 @@ extension LiveTripService {
                 return
             } catch {
                 // The next attempt reads the record again, so a save lost to a conflict is retried fairly.
+                logger.error(
+                    "Alert clear attempt \(attempt) failed: \(error.localizedDescription, privacy: .public)"
+                )
             }
         }
     }
