@@ -23,6 +23,9 @@ final class DraftTripViewModel {
     var summary: ActiveTripSummary
     private let tripService: any TripService
     private let storage: any ActiveTripStorage
+    /// Whether the card was still open before either observer could see a terminal trip. Fixed at init: `Apply` and
+    /// the listeners must not change what the card started as (US-03).
+    private let startedOpen: Bool
 
     var isConfirmingNewTrip: Bool = false
     var isPerformingAction: Bool = false
@@ -41,6 +44,7 @@ final class DraftTripViewModel {
         self.summary = summary
         self.tripService = tripService
         self.storage = storage ?? UserDefaultsActiveTripStorage()
+        self.startedOpen = summary.status.isOpen
     }
 
     // MARK: - Computed Properties
@@ -175,6 +179,7 @@ final class DraftTripViewModel {
             let state = try await tripService.FetchTrip(tripID: summary.tripID)
             if state.trip.status == .ended || state.trip.status == .cancelled {
                 storage.ClearActiveTrip()
+                AnnounceEndedToLeader()
                 if !isLeader {
                     wasCancelledByLeader = true
                 }
@@ -184,6 +189,7 @@ final class DraftTripViewModel {
             return true
         } catch let error as TripServiceError where error == .notFound || error == .tripEnded {
             storage.ClearActiveTrip()
+            AnnounceEndedToLeader()
             if !isLeader {
                 wasCancelledByLeader = true
             }
@@ -195,15 +201,14 @@ final class DraftTripViewModel {
 
     /// Keeps the saved-trip card current while it is visible, including when another participant leaves.
     func Listen() async {
-        var hasSeenOpenTrip = false
         for await state in tripService.TripUpdates(tripID: summary.tripID) {
             guard state.trip.status.isOpen else {
                 storage.ClearActiveTrip()
                 isConfirmingNewTrip = false
                 summary.status = state.trip.status
-                // A trip already ended on launch is handled by CheckServerStatus without a dialog.
-                // Announce only an end that happens after this listener has seen the trip open (US-03).
-                guard hasSeenOpenTrip else { return }
+                // The first update can already be terminal. Decide from the card's starting state, not from an
+                // observer's timing, so a trip that ended on launch stays silent and a live end is announced (US-03).
+                guard startedOpen else { return }
                 if state.trip.leaderParticipantID == summary.myParticipantID {
                     wasEndedWhileListening = true
                 } else {
@@ -211,9 +216,15 @@ final class DraftTripViewModel {
                 }
                 return
             }
-            hasSeenOpenTrip = true
             Apply(state)
         }
+    }
+
+    /// An end found by `CheckServerStatus` is live only for a leader whose card started open. The view reads the flag
+    /// after this call, so the dialog shows instead of the card being removed on a fast terminal check.
+    private func AnnounceEndedToLeader() {
+        guard isLeader, startedOpen else { return }
+        wasEndedWhileListening = true
     }
 
     private func Apply(_ state: TripState) {
@@ -299,8 +310,12 @@ extension DraftTripViewModel {
     }
 
     /// The saved-trip prompt with the live-end notice already on screen, for the debug screen and previews.
+    /// The service is terminal so the check clears the saved card; Home must not put it back after OK.
     static var sampleWithEndedNotice: DraftTripViewModel {
-        let viewModel = sampleLeader
+        let viewModel = DraftTripViewModel(
+            summary: sampleLeader.summary,
+            tripService: SampleTrip.Service(status: .ended, me: SampleTrip.agusID)
+        )
         viewModel.wasEndedWhileListening = true
         return viewModel
     }

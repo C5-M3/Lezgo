@@ -77,4 +77,86 @@ extension DraftTripViewModelTests {
         #expect(viewModel.summary.status == .ended)
         #expect(storage.storedSummary == nil)
     }
+
+    /// The listener's first observation is terminal because the trip ended before it subscribed (review finding r2-1).
+    @Test("Listening tells the leader even when its first update is already terminal")
+    func ListeningNotifiesLeaderWhenFirstUpdateIsTerminal() async throws {
+        let initialState = SampleTrip.State()
+        let store = InMemoryTripStore(trips: [initialState])
+        let leaderService = InMemoryTripService(store: store, userRecordID: "_agus")
+        let otherPhone = InMemoryTripService(store: store, userRecordID: "_agus-other")
+        let session = TripSession(myParticipantID: SampleTrip.agusID, state: initialState)
+        let summary = ActiveTripSummary.From(session: session)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: leaderService, storage: storage)
+
+        try await otherPhone.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
+
+        let listeningTask = Task { await viewModel.Listen() }
+        defer { listeningTask.cancel() }
+        for _ in 0..<10 where !viewModel.wasEndedWhileListening { await Task.yield() }
+
+        #expect(viewModel.wasEndedWhileListening == true)
+        #expect(viewModel.summary.status == .cancelled)
+        #expect(storage.storedSummary == nil)
+    }
+
+    /// A member's cancelled notice must not depend on the listener seeing an open state first (review finding r2-1).
+    @Test("Listening tells a member even when its first update is already terminal")
+    func ListeningNotifiesMemberWhenFirstUpdateIsTerminal() async throws {
+        let initialState = SampleTrip.State()
+        let store = InMemoryTripStore(trips: [initialState])
+        let memberService = InMemoryTripService(store: store, userRecordID: "_budi")
+        let leaderService = InMemoryTripService(store: store, userRecordID: "_agus")
+        let session = TripSession(myParticipantID: SampleTrip.budiID, state: initialState)
+        let summary = ActiveTripSummary.From(session: session)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: memberService, storage: storage)
+
+        try await leaderService.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
+
+        let listeningTask = Task { await viewModel.Listen() }
+        defer { listeningTask.cancel() }
+        for _ in 0..<10 where !viewModel.wasCancelledByLeader { await Task.yield() }
+
+        #expect(viewModel.wasCancelledByLeader == true)
+        #expect(viewModel.wasEndedWhileListening == false)
+        #expect(storage.storedSummary == nil)
+    }
+
+    /// The status check can finish before the listener's next poll (review finding r2-2). The dialog must still be
+    /// raised by the check itself, instead of the card being removed with no notice.
+    @Test("CheckServerStatus shows the ended dialog for a leader whose card started open")
+    func CheckServerStatusNotifiesLeaderWhenCardStartedOpen() async {
+        let state = SampleTrip.State()
+        let session = TripSession(myParticipantID: SampleTrip.agusID, state: state)
+        let summary = ActiveTripSummary.From(session: session)
+        let service = SampleTrip.Service(status: .cancelled, me: SampleTrip.agusID)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
+
+        let isOpen = await viewModel.CheckServerStatus()
+
+        #expect(isOpen == false)
+        #expect(viewModel.wasEndedWhileListening == true)
+        #expect(viewModel.wasCancelledByLeader == false)
+        #expect(storage.storedSummary == nil)
+    }
+
+    @Test("CheckServerStatus stays silent for a leader whose card was already ended on launch")
+    func CheckServerStatusDoesNotNotifyLeaderWhenCardWasAlreadyEnded() async {
+        let state = SampleTrip.State(status: .ended)
+        let session = TripSession(myParticipantID: SampleTrip.agusID, state: state)
+        let summary = ActiveTripSummary.From(session: session)
+        let service = SampleTrip.Service(status: .ended, me: SampleTrip.agusID)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
+
+        let isOpen = await viewModel.CheckServerStatus()
+
+        #expect(isOpen == false)
+        #expect(viewModel.wasEndedWhileListening == false)
+        #expect(viewModel.wasCancelledByLeader == false)
+        #expect(storage.storedSummary == nil)
+    }
 }
