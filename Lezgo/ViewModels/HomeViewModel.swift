@@ -88,6 +88,12 @@ final class HomeViewModel {
     var inviteRoomCode: String?
     /// The place from the last plan link that "Create a trip" from Siri opened; Set Route opens searching for it.
     var plannedDestination: String?
+    /// HomeView connects Set Route here (review r2-1): a destination opens its search, `nil` cancels a search that
+    /// came from a link. Home cannot import the map screen's view model, so the view wires the two together.
+    var planLinkSearch: ((String?) -> Void)?
+    /// `true` while Set Route holds a destination that came from a link, so only that search is cancelled when a
+    /// trip takes over Home.
+    var planLinkIsShown = false
 
     // MARK: - Computed Properties
     var suggestions: [MKLocalSearchCompletion] {
@@ -228,6 +234,8 @@ final class HomeViewModel {
     }
 
     private func applyActiveSession(_ session: TripSession, isInTrip: Bool) {
+        // A live trip takes Home over just like a draft card does: Set Route must not reopen with a link's place.
+        CancelPlanLinkSearch()
         activeDraftTrip = nil
         if isInTrip {
             activeMapSession = session
@@ -282,16 +290,16 @@ final class HomeViewModel {
     /// Reads the place from a plan link that "Create a trip" from Siri opened (US-08). A trip already on this phone
     /// keeps it: the link is ignored rather than replacing that trip.
     func OpenPlanLink(_ url: URL) {
-        guard activeTripSession == nil, activeMapSession == nil, activeDraftTrip == nil,
+        guard !isHomeTakenByTrip,
               let destination = PlanLink.Destination(from: url) else { return }
         plannedDestination = destination
     }
 
     /// Reads the room code from an invite link (US-02). Any other link is ignored, so a bad link never clears a code.
     /// With a trip open on screen the link is ignored too: Join Trip would open behind the trip, with its keyboard
-    /// up over it (US-03: one trip at a time).
+    /// up over it (US-03: one trip at a time). A saved draft trip covering Home blocks the link the same way.
     func OpenInviteLink(_ url: URL) {
-        guard activeTripSession == nil, activeMapSession == nil,
+        guard !isHomeTakenByTrip,
               let roomCode = InviteLink.RoomCode(from: url) else { return }
         inviteRoomCode = roomCode
     }
