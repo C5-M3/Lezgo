@@ -78,15 +78,15 @@ Issue #428 sengaja tidak termasuk: sudah ada PR terbuka #429 untuknya.
 | 5 — CarPlay/Siri | #404, #406, #408; #405, #409, #410 | N | 2–3 PR | guidance, panel, activity, intent tests + cek device |
 | 6 — CI/docs | #421, #424, #425; #426, #427; #423 | tim | 3 PR | script tests, `Scripts/CheckDecisionRecords.sh`, inspeksi workflow |
 
-## Yang masih harus diputuskan pemilik proyek
+## Keputusan pemilik proyek (2026-11-29, sudah disetujui)
 
-1. **#395** — apakah spec `UserStories.md:340` diubah agar membolehkan tombol bulat Back-style (hi-fi dan UI test sudah mengharapkannya), atau tombol leave diubah jadi teks? Rekomendasi: ubah spec, karena `UserStories.md:327` menyatakan hi-fi menang dan `:846`/`:848` meminta tombol bulat.
-2. **#397** — apakah ini bug atau keputusan desain? Spec `:661` meminta alert bersuara saat "terjadi lagi", tetapi test `TripMapAnnouncerTests.swift:127-137` menegaskan sebaliknya. Rekomendasi: ubah test sesuai spec, setelah N mengonfirmasi.
-3. **#401** — apakah status "Online/Driving" saat GPS hilang memang disengaja? Dokumen `LocationSharer.swift:12-15` mengatakan iya; perbaikan akan mengubah kontrak.
-4. **#418** — hapus layar Trip History/recap (sesuai spec) atau legalisasi dengan ADR baru? Layar ini milik R dan menghapusnya menyusutkan fitur yang sudah shipped.
-5. **#419** — setujukah tim untuk menandai 10 ADR (0021, 0022, 0024, 0026, 0028, 0030, 0031, 0032, 0033, 0034) sebagai `Accepted`?
-6. **#423** — reorder tag/PATCH bertentangan dengan ADR 0035 yang Accepted; setuju membuat ADR baru yang supersede?
-7. **#427** — cukup hapus nilai UserDefaults yang basi saat encode gagal, atau ubah `SaveActiveTrip` menjadi throwing (menyentuh banyak caller)?
+1. **#395** — **ubah spec** `UserStories.md:340` agar membolehkan tombol bulat Back-style. Hi-fi menang (`:327`) dan `:846`/`:848` meminta tombol bulat; kode tidak diubah.
+2. **#397** — **bug**: alert A → B → A harus bersuara lagi. Ganti test `TripMapAnnouncerTests.swift:127-137` sesuai spec `:661` dan perbaiki `TripMapAnnouncer.Announce` agar membersihkan entri lama saat banner berganti.
+3. **#401** — **disengaja**: status "Online/Driving" saat GPS hilang dipertahankan. Tutup issue sebagai works-as-designed; tidak ada perubahan kode.
+4. **#418** — **legalisasi dengan ADR baru**: tim sudah setuju recap dipertahankan. Tulis ADR Proposed dari `docs/adr/Template.md`, minta status Accepted, dan perbarui `specs/UserStories.md:104,856`. Layar tetap milik R.
+5. **#419** — **setujui**: 10 ADR (0021, 0022, 0024, 0026, 0028, 0030, 0031, 0032, 0033, 0034) ditandai `Accepted` di file dan indeks.
+6. **#423** — **pertahankan urutan lama**: tag dibuat sebelum PATCH seperti ADR 0035. Tutup issue sebagai by-design; tidak ada ADR baru.
+7. **#427** — **hapus nilai UserDefaults yang basi** saat encode gagal; tanda tangan `SaveActiveTrip` tidak diubah.
 
 ## Yang diserahkan ke pembangun (bukan keputusan desain)
 
