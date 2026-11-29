@@ -44,7 +44,7 @@ final class CarPlayTripMapTemplate: NSObject {
     /// The `CPMapPanel` on screen. A stored property cannot be limited to iOS 27, where map panels start.
     var shownPanel: NSObject?
 
-    init(viewModel: CarPlayTripViewModel, interfaceController: CPInterfaceController) {
+    init(viewModel: CarPlayTripViewModel, interfaceController: CPInterfaceController?) {
         self.viewModel = viewModel
         self.interfaceController = interfaceController
         super.init()
