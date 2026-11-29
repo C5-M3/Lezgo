@@ -82,8 +82,8 @@ extension LiveTripService {
 
     /// Takes the account's seat for this trip with a new session, saved only if nobody changed the seat since it was
     /// read. When two phones claim at the same moment, one save fails, and that phone reads the seat again.
-    /// - Parameter records: the records this call's caller just saved for the trip; they are deleted when the claim
-    ///   is refused and they are not the other phone's live car, so a refused phone leaves nothing behind.
+    /// - Parameter records: the records this call's caller just saved for the trip; they are deleted only when a
+    ///   live seat proves they are not another phone's car. Otherwise they are left for #389 cleanup.
     /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip.
     func ClaimSeat(tripID: UUID, participantID: UUID, undoingWith records: [CKRecord] = []) async throws {
         do {
@@ -92,16 +92,20 @@ extension LiveTripService {
             let claimError = error
             // #382: both phones of an account can save the same deterministic member record before claiming. If one
             // lost, that record is now the winner's car, so rolling it back would remove an active participant.
-            let isOurCar: Bool
+            // An absent live seat does not prove the winner has not claimed yet: it may still be about to store it.
+            let isAnotherPhonesCar: Bool
             do {
-                let live = try await LiveSeat()
-                isOurCar = live?.tripID == tripID && live?.participantID == participantID
+                if let live = try await LiveSeat() {
+                    isAnotherPhonesCar = live.tripID != tripID || live.participantID != participantID
+                } else {
+                    isAnotherPhonesCar = false
+                }
             } catch {
                 // The check itself failed: keep the record rather than risk deleting a car in use. Orphan cleanup
                 // belongs to #389.
                 throw claimError
             }
-            if isOurCar == false {
+            if isAnotherPhonesCar {
                 try? await database.Delete(records.map(\.recordID))
             }
             throw claimError
