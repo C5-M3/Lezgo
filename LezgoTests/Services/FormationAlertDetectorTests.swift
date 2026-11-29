@@ -267,6 +267,40 @@ struct FormationAlertDetectorTests {
         #expect(Alert(after: readings) == .none)
     }
 
+    @Test(arguments: [(sideways: 200.0, alert: FormationAlert.none), (1_100, .offRoute)])
+    func CarBesideTheEndAlertsOnlyBeyondTheArrivalRadius(sideways: Double, alert: FormationAlert) {
+        // 200 m projects onto the destination, where "I've Arrived" is available; 1,100 m is past that 1 km radius.
+        let readings = [0.0, 5].map {
+            State(
+                at: $0,
+                budi: Self.Along(2 * Self.checkpointAlongRoute, sideways: sideways),
+                agus: Self.nearDestination,
+                currentWaypointIndex: 2
+            )
+        }
+
+        #expect(Alert(after: readings) == alert)
+    }
+
+    @Test(arguments: [0.0, 50.0])
+    func CarPastTheDestinationGetsTheAlertWithTheLeaderAtOrPastIt(leaderPastBy: Double) {
+        // The leader's footprint repeats the end, then doubles back once they drive past it.
+        let readings = [0.0, 5].map { seconds -> TripState in
+            var state = State(
+                at: seconds,
+                budi: Self.Along(2 * Self.checkpointAlongRoute + 150),
+                agus: Self.Along(2 * Self.checkpointAlongRoute + leaderPastBy),
+                currentWaypointIndex: 2
+            )
+            state.trail = [
+                Self.Along(0), Self.Along(Self.checkpointAlongRoute), Self.Along(2 * Self.checkpointAlongRoute)
+            ]
+            return state
+        }
+
+        #expect(Alert(after: readings) == .passedDestination)
+    }
+
     // MARK: Ahead of leader
 
     @Test(arguments: [(seconds: 4.0, alert: FormationAlert.none), (5, .aheadOfLeader)])
