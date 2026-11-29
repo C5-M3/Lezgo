@@ -9,9 +9,10 @@ import Foundation
 
 /// When the leader may start the trip, and what the confirmation asks first (`specs/UserStories.md` → US-05).
 extension TripRoomViewModel {
-    /// The leader may start alone; `startTripConfirmationTitle` asks first (US-05, "Leader alone").
+    /// The leader may start alone; `startTripConfirmationTitle` asks first (US-05, "Leader alone"). A trip being left
+    /// or already left cannot be started again (ROOM-02).
     var canStartTrip: Bool {
-        isCurrentUserLeader && !isStartingTrip && !hasTripStarted
+        isCurrentUserLeader && !isStartingTrip && !hasTripStarted && !isLeaving && !hasLeft
     }
 
     /// True when the leader is the only car in the room, so starting means driving alone.
