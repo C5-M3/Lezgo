@@ -225,9 +225,16 @@ extension CarPlayTripMapTemplate {
         guard let navigationSession else { return }
         if viewModel.screen == .arrived {
             navigationSession.finishTrip()
+            ForgetGuidance()
         } else {
-            navigationSession.cancelTrip()
+            CancelGuidanceSession()
         }
+    }
+
+    /// Ends the system's session without a finish, for the endings that are not an arrival: the trip is gone, or the
+    /// system asked to cancel. The only place that sends `cancelTrip()`.
+    private func CancelGuidanceSession() {
+        navigationSession?.cancelTrip()
         ForgetGuidance()
     }
 
@@ -379,10 +386,11 @@ extension CarPlayTripMapTemplate {
 
 extension CarPlayTripMapTemplate: CPMapTemplateDelegate {
     /// The car's own navigation, or Siri with another app, took over: stop guidance at once (navigation rule 6).
-    /// End the system session before forgetting it, or CarPlay is never told the guidance stopped (CAR-02).
-    /// The driver can turn guidance back on with "Resume".
+    /// The system asked to cancel, so the session ends with `cancelTrip()` and never with `finishTrip()`, even when
+    /// this car has already reached the destination (CAR-02). The session ends before the template forgets it, or
+    /// CarPlay is never told the guidance stopped. The driver can turn guidance back on with "Resume".
     func mapTemplateDidCancelNavigation(_ mapTemplate: CPMapTemplate) {
-        EndGuidance()
+        CancelGuidanceSession()
         viewModel.CancelGuidance()
     }
 }
