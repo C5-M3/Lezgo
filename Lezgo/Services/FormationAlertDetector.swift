@@ -101,7 +101,9 @@ struct FormationAlertDetector {
         return position.distanceAlongRoute >= endPosition.distanceAlongRoute - 1
     }
 
-    /// Every checkpoint is visited and the car is more than 100 m past the route's end, along the road's last leg.
+    /// Every checkpoint is visited and the car has driven more than 100 m beyond the route's end on its final leg.
+    /// A car parked beside the end projects onto that end, so its lateral distance says nothing about passing it;
+    /// the bearing and straight distance from the end give the part travelled in the road's direction instead.
     private func HasPassedDestination(
         _ position: RoutePosition,
         at coordinate: Coordinate,
