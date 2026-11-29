@@ -53,4 +53,19 @@ struct HomeViewModelInviteLinkTests {
 
         #expect(viewModel.inviteRoomCode == "897654")
     }
+
+    @Test func InviteLinkIsIgnoredWhileADraftTripCoversHome() throws {
+        let session = TripSession(myParticipantID: TripFixtures.budiID, state: TripMapFixtures.State())
+        let viewModel = HomeViewModel(
+            mapService: MockMapService(),
+            searchService: MockLocationSearchService(),
+            activeTripStorage: FakeActiveTripStorage(initial: .From(session: session))
+        )
+        let url = try #require(URL(string: "lezgo://join?code=897654"))
+
+        viewModel.OpenInviteLink(url)
+
+        #expect(viewModel.activeDraftTrip != nil)
+        #expect(viewModel.inviteRoomCode == nil)
+    }
 }
