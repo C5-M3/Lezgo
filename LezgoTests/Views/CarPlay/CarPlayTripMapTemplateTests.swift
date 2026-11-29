@@ -6,12 +6,11 @@
 import CarPlay
 import ObjectiveC
 import Testing
-import UIKit
 @testable import Lezgo
 
 /// `CPNavigationSession.init` is unavailable, so a test cannot pass a fake session to the template. Recording the
-/// real `cancelTrip()` and `finishTrip()` calls is the only way to prove the template ends guidance at the system
-/// layer with the ending the system expects.
+/// real `cancelTrip()` and `finishTrip()` calls, without wrapping `CPNavigationSession` in a protocol, is the most
+/// direct way to prove the template ends guidance at the system layer with the ending the system expects.
 ///
 /// The swizzle is process-wide, so this suite must stay serialized. Both counts are reset when the spy is installed,
 /// never when it is removed, so a run that forgets to remove it cannot leak its counts into the next test.

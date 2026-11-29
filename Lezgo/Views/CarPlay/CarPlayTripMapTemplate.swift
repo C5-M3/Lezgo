@@ -44,6 +44,8 @@ final class CarPlayTripMapTemplate: NSObject {
     /// The `CPMapPanel` on screen. A stored property cannot be limited to iOS 27, where map panels start.
     var shownPanel: NSObject?
 
+    /// Creates the template for a trip. `nil` is only for unit tests, which build the template without a running
+    /// CarPlay scene; production passes the controller from the scene.
     init(viewModel: CarPlayTripViewModel, interfaceController: CPInterfaceController?) {
         self.viewModel = viewModel
         self.interfaceController = interfaceController
