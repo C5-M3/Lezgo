@@ -88,22 +88,44 @@ enum TripRecordMapper {
         return record
     }
 
+    /// The participant fields a save may change on their own (SYNC-06, #387).
+    enum ParticipantField: String {
+        case alert
+        case wayBack
+        case arrivedAtWaypointID
+        case profile
+    }
+
     /// Writes the participant's fields into an existing record.
     static func Write(_ participant: Participant, into record: CKRecord) {
         record["tripID"] = TripReference(participant.tripID)
         record["userRecordID"] = participant.userRecordID
-        record["displayName"] = participant.displayName
-        record["carDescription"] = participant.carDescription
-        record["avatar"] = participant.avatar.rawValue
+        Write(participant, fields: [.profile, .alert, .wayBack, .arrivedAtWaypointID], into: record)
         record["latitude"] = participant.coordinate?.latitude
         record["longitude"] = participant.coordinate?.longitude
         record["speedKmh"] = participant.speedKmh
         record["motionState"] = participant.motionState.rawValue
-        record["alert"] = participant.alert.rawValue
         record["lastSeenAt"] = participant.lastSeenAt
         record["course"] = participant.course
-        record["wayBack"] = participant.wayBack.isEmpty ? nil : PolylineBytes(participant.wayBack)
-        record["arrivedAtWaypointID"] = participant.arrivedAtWaypointID?.uuidString
+    }
+
+    /// Writes only the given fields, with the same encoding as the full write. Saving a fresh record holding just
+    /// these keys with `.changedKeys` leaves a position saved since the fetch untouched (#387).
+    static func Write(_ participant: Participant, fields: Set<ParticipantField>, into record: CKRecord) {
+        for field in fields {
+            switch field {
+            case .profile:
+                record["displayName"] = participant.displayName
+                record["carDescription"] = participant.carDescription
+                record["avatar"] = participant.avatar.rawValue
+            case .alert:
+                record["alert"] = participant.alert.rawValue
+            case .wayBack:
+                record["wayBack"] = participant.wayBack.isEmpty ? nil : PolylineBytes(participant.wayBack)
+            case .arrivedAtWaypointID:
+                record["arrivedAtWaypointID"] = participant.arrivedAtWaypointID?.uuidString
+            }
+        }
     }
 
     static func MakeParticipant(from record: CKRecord) throws -> Participant {

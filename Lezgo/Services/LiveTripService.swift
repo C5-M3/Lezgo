@@ -207,7 +207,7 @@ final class LiveTripService: TripService {
             let (trip, _) = try await reader.OpenTrip(tripID)
             guard trip.leaderParticipantID != participantID else { throw TripServiceError.notAllowed }
         }
-        try await ChangeParticipant(participantID, tripID: tripID) { participant in
+        try await ChangeParticipant(participantID, tripID: tripID, fields: [.alert]) { participant in
             participant.alert = alert
         }
     }
@@ -244,7 +244,7 @@ final class LiveTripService: TripService {
 
     func UpdateProfile(_ profile: ParticipantProfile, participantID: UUID, tripID: UUID) async throws {
         try await EnsureNameIsFree(profile.displayName, in: tripID, excluding: participantID)
-        try await ChangeParticipant(participantID, tripID: tripID) { participant in
+        try await ChangeParticipant(participantID, tripID: tripID, fields: [.profile]) { participant in
             participant.displayName = profile.displayName
             participant.carDescription = profile.carDescription
             participant.avatar = profile.avatar ?? participant.avatar
@@ -266,6 +266,7 @@ final class LiveTripService: TripService {
     private func ChangeParticipant(
         _ participantID: UUID,
         tripID: UUID,
+        fields: Set<TripRecordMapper.ParticipantField>,
         _ change: (inout Participant) -> Void
     ) async throws {
         try await Run {
@@ -273,8 +274,14 @@ final class LiveTripService: TripService {
             var participant = try TripRecordMapper.MakeParticipant(from: record)
             guard participant.tripID == tripID else { throw TripServiceError.notFound }
             change(&participant)
-            TripRecordMapper.Write(participant, into: record)
-            try await database.Save([record], savePolicy: .changedKeys)
+            // A fresh record holds only the fields this save changes, so a position saved between the fetch and
+            // this save is left untouched (SYNC-06, #387).
+            let writeRecord = CKRecord(
+                recordType: TripRecordMapper.participantType,
+                recordID: TripRecordMapper.RecordID(participantID)
+            )
+            TripRecordMapper.Write(participant, fields: fields, into: writeRecord)
+            try await database.Save([writeRecord], savePolicy: .changedKeys)
         }
     }
 
@@ -323,7 +330,7 @@ extension LiveTripService {
             let (trip, _) = try await reader.OpenTrip(tripID)
             guard trip.leaderParticipantID != participantID else { throw TripServiceError.notAllowed }
         }
-        try await ChangeParticipant(participantID, tripID: tripID) { participant in
+        try await ChangeParticipant(participantID, tripID: tripID, fields: [.wayBack]) { participant in
             participant.wayBack = wayBack
         }
     }
@@ -333,7 +340,7 @@ extension LiveTripService {
         guard state.trip.status == .inTrip, state.destination?.id == destinationID else {
             throw TripServiceError.notAllowed
         }
-        try await ChangeParticipant(participantID, tripID: tripID) { participant in
+        try await ChangeParticipant(participantID, tripID: tripID, fields: [.arrivedAtWaypointID]) { participant in
             participant.arrivedAtWaypointID = destinationID
         }
     }
