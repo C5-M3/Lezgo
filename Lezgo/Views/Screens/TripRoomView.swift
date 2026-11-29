@@ -91,6 +91,8 @@ struct TripRoomView: View {
                 onTripStarted()
             }
         }
+        .navigationBarBackButtonHidden(true)
+        .toolbarVisibility(.hidden, for: .navigationBar)
     }
 
     private var isTransitioning: Bool {
@@ -152,7 +154,6 @@ struct TripRoomView: View {
             }
         )
         .animation(Animation.lezgoSwap.Respecting(reduceMotion: reduceMotion), value: isTransitioning)
-        .navigationBarBackButtonHidden(true).toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(isPresented: $showingInviteSheet) {
             InviteSheetView(viewModel: viewModel)
         }
