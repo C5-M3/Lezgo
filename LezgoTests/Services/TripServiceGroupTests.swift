@@ -5,12 +5,55 @@
 //  Created by Nathan Sudiara on 26/10/26.
 //
 
+import CloudKit
 import Foundation
 import Testing
 @testable import Lezgo
 
 /// How start, group actions, exit and end behave, for both implementations (ADR 0017).
 struct TripServiceGroupTests {
+    /// Refuses one alert-clear save after it is armed, so a handover can finish with a stale alert (#388).
+    private final class AlertClearFailureCloudDatabase: CloudDatabase {
+        private let fake: FakeCloudDatabase
+        private var shouldFailNextAlertClear = false
+        private(set) var alertClearAttempts = 0
+
+        init(server: FakeCloudServer, userRecordName: String?) {
+            fake = FakeCloudDatabase(server: server, userRecordName: userRecordName)
+        }
+
+        func FailNextAlertClear() {
+            alertClearAttempts = 0
+            shouldFailNextAlertClear = true
+        }
+
+        func CurrentUserRecordName() async throws -> String { try await fake.CurrentUserRecordName() }
+        func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord { try await fake.Fetch(recordID) }
+        func Fetch(_ recordIDs: [CKRecord.ID]) async throws -> [CKRecord] { try await fake.Fetch(recordIDs) }
+        func Query(
+            recordType: String,
+            matching conditions: [String: any CKRecordValueProtocol]
+        ) async throws -> [CKRecord] {
+            try await fake.Query(recordType: recordType, matching: conditions)
+        }
+
+        func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
+            let isAlertClear = records.contains { record in
+                record.recordType == TripRecordMapper.participantType
+                    && record["alert"] as? String == FormationAlert.none.rawValue
+            }
+            if isAlertClear {
+                alertClearAttempts += 1
+                if shouldFailNextAlertClear {
+                    shouldFailNextAlertClear = false
+                    throw CKError(.networkUnavailable)
+                }
+            }
+            try await fake.Save(records, savePolicy: savePolicy)
+        }
+
+        func Delete(_ recordIDs: [CKRecord.ID]) async throws { try await fake.Delete(recordIDs) }
+    }
     @Test(arguments: TripPhones.Kind.allCases)
     func StartTripPutsEveryoneOnTheRoad(kind: TripPhones.Kind) async throws {
         let phones = TripPhones(kind)
@@ -149,6 +192,38 @@ struct TripServiceGroupTests {
         // `TripState.leader` comes from the participant query, which is frozen here; the trip record is not.
         let state = try await phones.agus.FetchTrip(tripID: created.state.trip.id)
         #expect(state.trip.leaderParticipantID == joined.myParticipantID)
+    }
+
+    /// The conditional trip save already committed the handover; a failed alert clear must not undo its success.
+    @Test func HandoverSucceedsWhenTheFirstAlertClearFails() async throws {
+        let server = FakeCloudServer()
+        let database = AlertClearFailureCloudDatabase(server: server, userRecordName: "_agus0001")
+        let agus = LiveTripService(database: database, clock: { TripFixtures.now })
+        let budi = LiveTripService(
+            database: FakeCloudDatabase(server: server, userRecordName: "_budi7F3A"),
+            clock: { TripFixtures.now }
+        )
+        let created = try await agus.CreateTrip(
+            plan: TripPlanFixtures.tunjunganToPakuwon,
+            profile: TripPlanFixtures.agusProfile
+        )
+        let joined = try await budi.JoinTrip(
+            roomCode: created.state.trip.roomCode,
+            profile: TripPlanFixtures.budiProfile
+        )
+        try await budi.SetAlert(.offRoute, participantID: joined.myParticipantID, tripID: created.state.trip.id)
+        database.FailNextAlertClear()
+
+        try await agus.SetLeader(
+            joined.myParticipantID,
+            tripID: created.state.trip.id,
+            replacing: created.myParticipantID
+        )
+
+        let state = try await agus.FetchTrip(tripID: created.state.trip.id)
+        #expect(state.trip.leaderParticipantID == joined.myParticipantID)
+        #expect(state.participants.first { $0.id == joined.myParticipantID }?.alert == FormationAlert.none)
+        #expect(database.alertClearAttempts == 2)
     }
 
     @Test(arguments: TripPhones.Kind.allCases)
