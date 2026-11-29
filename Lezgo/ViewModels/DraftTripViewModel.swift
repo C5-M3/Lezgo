@@ -195,18 +195,23 @@ final class DraftTripViewModel {
 
     /// Keeps the saved-trip card current while it is visible, including when another participant leaves.
     func Listen() async {
+        var hasSeenOpenTrip = false
         for await state in tripService.TripUpdates(tripID: summary.tripID) {
-            if state.trip.status == .ended || state.trip.status == .cancelled {
+            guard state.trip.status.isOpen else {
                 storage.ClearActiveTrip()
                 isConfirmingNewTrip = false
                 summary.status = state.trip.status
-                if isLeader {
+                // A trip already ended on launch is handled by CheckServerStatus without a dialog.
+                // Announce only an end that happens after this listener has seen the trip open (US-03).
+                guard hasSeenOpenTrip else { return }
+                if state.trip.leaderParticipantID == summary.myParticipantID {
                     wasEndedWhileListening = true
                 } else {
                     wasCancelledByLeader = true
                 }
                 return
             }
+            hasSeenOpenTrip = true
             Apply(state)
         }
     }
@@ -291,6 +296,13 @@ extension DraftTripViewModel {
             summary: sampleSummary,
             tripService: SampleTrip.Service()
         )
+    }
+
+    /// The saved-trip prompt with the live-end notice already on screen, for the debug screen and previews.
+    static var sampleWithEndedNotice: DraftTripViewModel {
+        let viewModel = sampleLeader
+        viewModel.wasEndedWhileListening = true
+        return viewModel
     }
 }
 #endif
