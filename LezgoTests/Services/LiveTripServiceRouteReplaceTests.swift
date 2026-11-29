@@ -19,6 +19,7 @@ struct LiveTripServiceRouteReplaceTests {
         private var conflictsRemaining = 0
         private var deleteFailuresRemaining = 0
         private var networkErrorAfterTripSave = false
+        private var beforeTripSave: (() async throws -> Void)?
         private(set) var conditionalTripSaves = 0
 
         init(server: FakeCloudServer) {
@@ -28,6 +29,8 @@ struct LiveTripServiceRouteReplaceTests {
         func Enable(_ conflicts: Int) { conflictsRemaining = conflicts }
         func FailDeletes(_ count: Int) { deleteFailuresRemaining = count }
         func FailNextTripSaveWithNetworkAfterSaving() { networkErrorAfterTripSave = true }
+        /// Runs just before a conditional trip save, so a test can end the trip from another phone mid-race.
+        func BeforeTripSave(_ action: @escaping () async throws -> Void) { beforeTripSave = action }
 
         func CurrentUserRecordName() async throws -> String { try await fake.CurrentUserRecordName() }
         func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord { try await fake.Fetch(recordID) }
@@ -42,6 +45,7 @@ struct LiveTripServiceRouteReplaceTests {
         func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
             let isTripSave = savePolicy == .ifServerRecordUnchanged
                 && records.contains(where: { $0.recordType == TripRecordMapper.tripType })
+            if isTripSave { try await beforeTripSave?() }
             if conflictsRemaining > 0, isTripSave,
                let trip = records.first(where: { $0.recordType == TripRecordMapper.tripType }) {
                 conflictsRemaining -= 1
@@ -190,5 +194,107 @@ struct LiveTripServiceRouteReplaceTests {
         #expect(database.conditionalTripSaves == 1)
         #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 2)
         #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 5)
+    }
+
+    /// A retained destination must keep the stamp of the route readers still see when every attempt loses the trip
+    /// save. Re-saving it in an abandoned attempt stamps it with the lost route's time and makes
+    /// `TripRecordReader.CurrentWaypoints` drop it from the route the group still has (#439).
+    @Test func AbandonedReplaceAfterThreeConflictsKeepsTheRetainedDestination() async throws {
+        let (agus, database) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        let leaderID = created.myParticipantID
+        let destinationID = try #require(created.state.waypoints.last?.id)
+        try await agus.StartTrip(tripID: tripID, by: leaderID)
+        server.AdvanceClock(by: 10)
+        database.Enable(3)
+
+        await #expect(throws: TripServiceError.conflict) {
+            try await agus.SaveRoute(
+                TripPlanFixtures.ciputraToPakuwonCity,
+                tripID: tripID,
+                by: leaderID
+            )
+        }
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.waypoints.count == 3)
+        #expect(state.destination?.id == destinationID)
+    }
+
+    /// A cleanup that keeps failing cannot roll the attempt back, so its re-saved destination would be the only
+    /// trace of the lost route and would fall outside the reader's two-second window (#439).
+    @Test func AbandonedReplaceWithFailedCleanupKeepsTheRetainedDestination() async throws {
+        let (agus, database) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        let leaderID = created.myParticipantID
+        let destinationID = try #require(created.state.waypoints.last?.id)
+        try await agus.StartTrip(tripID: tripID, by: leaderID)
+        server.AdvanceClock(by: 10)
+        database.Enable(1)
+        database.FailDeletes(Int.max)
+
+        await #expect(throws: TripServiceError.noNetwork) {
+            try await agus.SaveRoute(
+                TripPlanFixtures.ciputraToPakuwonCity,
+                tripID: tripID,
+                by: leaderID
+            )
+        }
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.waypoints.count == 3)
+        #expect(state.destination?.id == destinationID)
+    }
+
+    /// When another phone ends the trip during the conditional save, the abandoned attempt must leave the
+    /// destination as it was, so the recap still shows it (#439).
+    @Test func AbandonedReplaceWhenTripEndsKeepsTheRetainedDestination() async throws {
+        let (agus, database) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        let leaderID = created.myParticipantID
+        let destinationID = try #require(created.state.waypoints.last?.id)
+        try await agus.StartTrip(tripID: tripID, by: leaderID)
+        let other = LiveTripService(
+            database: FakeCloudDatabase(server: server, userRecordName: "_citra1234"),
+            clock: { TripFixtures.now }
+        )
+        server.AdvanceClock(by: 10)
+        database.BeforeTripSave {
+            try await other.EndTrip(tripID: tripID, by: leaderID)
+        }
+
+        await #expect(throws: TripServiceError.tripEnded) {
+            try await agus.SaveRoute(
+                TripPlanFixtures.ciputraToPakuwonCity,
+                tripID: tripID,
+                by: leaderID
+            )
+        }
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.waypoints.count == 3)
+        #expect(state.destination?.id == destinationID)
+    }
+
+    /// The accepted attempt does stamp the retained destination, so readers bind it to the new route even when the
+    /// two saves are seconds apart. Guards against fixing the race by never saving the kept record at all.
+    @Test func AcceptedReplaceStampsTheRetainedDestination() async throws {
+        let (agus, _) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        let leaderID = created.myParticipantID
+        let destinationID = try #require(created.state.waypoints.last?.id)
+        try await agus.StartTrip(tripID: tripID, by: leaderID)
+        server.AdvanceClock(by: 10)
+
+        try await agus.SaveRoute(TripPlanFixtures.ciputraToPakuwonCity, tripID: tripID, by: leaderID)
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.trip.routeVersion == 2)
+        #expect(state.waypoints.count == 2)
+        #expect(state.waypoints.last?.id == destinationID)
     }
 }

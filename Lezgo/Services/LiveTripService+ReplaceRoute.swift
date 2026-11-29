@@ -43,35 +43,38 @@ extension LiveTripService {
                     .map(\.recordID)
                     .filter { keptRecordIDs.contains($0) == false }
                 let route = Route(id: UUID(), tripID: tripID, version: changed.routeVersion, polyline: plan.polyline)
-                let candidates = waypoints.map { TripRecordMapper.MakeRecord($0) }
-                    + [TripRecordMapper.MakeRecord(route)]
                 let existingIDs = Set((oldWaypoints + oldRoutes).map(\.recordID))
-                // A kept destination already has a record, so only the new IDs belong to this attempt. Deleting the
-                // kept one would lose its "I've Arrived" and leave the trip without a destination.
-                let candidateIDs = candidates.map(\.recordID).filter { existingIDs.contains($0) == false }
+                // A kept destination already has a record. Saving it with this attempt would give it the timestamp
+                // of a route nobody accepts when the trip save loses the race, and readers bind stops to a route by
+                // a two-second window, so the group would lose its destination. Only new records belong to an
+                // attempt; the kept one is stamped once the trip save is accepted or left ambiguous (#439).
+                let newRecords = waypoints
+                    .filter { existingIDs.contains(TripRecordMapper.RecordID($0.id)) == false }
+                    .map { TripRecordMapper.MakeRecord($0) }
+                let keptRecords = waypoints
+                    .filter { existingIDs.contains(TripRecordMapper.RecordID($0.id)) }
+                    .map { TripRecordMapper.MakeRecord($0) }
+                let candidates = newRecords + [TripRecordMapper.MakeRecord(route)]
+                let candidateIDs = candidates.map(\.recordID)
                 try await database.Save(candidates, savePolicy: .allKeys)
                 TripRecordMapper.Write(changed, into: record)
+                var tripSaveError: (any Error)?
                 do {
                     try await database.Save([record], savePolicy: .ifServerRecordUnchanged)
                 } catch {
-                    // Only a conflict proves the trip refused this version. A network error may hide an accepted
-                    // save, so keep the candidates: deleting them would leave `routeVersion` without its route.
-                    guard TripServiceError(cloudKitError: error) == .conflict else { throw error }
-                    // The lost race left no route, so this attempt's records are safe to remove. A failed cleanup
-                    // must be retried and reported rather than silently leaving orphans behind.
-                    var cleanupError: (any Error)?
-                    for _ in 0..<Self.routeCleanupAttempts {
-                        do {
-                            try await database.Delete(candidateIDs)
-                            cleanupError = nil
-                            break
-                        } catch {
-                            cleanupError = error
-                        }
-                    }
-                    if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
+                    tripSaveError = error
+                }
+
+                if let tripSaveError, TripServiceError(cloudKitError: tripSaveError) == .conflict {
+                    // The lost race left no route, so this attempt's records are safe to remove.
+                    try await DeleteCandidates(candidateIDs)
                     continue
                 }
+
+                // The trip accepted this version, or the reply was lost and it may have. Either way the route can
+                // be live, so stamp the kept destination with this attempt's time before reporting any error.
+                if keptRecords.isEmpty == false { try await database.Save(keptRecords, savePolicy: .allKeys) }
+                if let tripSaveError { throw tripSaveError }
                 try await database.Delete(oldRecordIDs)
                 return
             }
@@ -81,4 +84,19 @@ extension LiveTripService {
 
     /// How many times an abandoned attempt retries deleting the records it created.
     private static let routeCleanupAttempts = 3
+
+    /// A failed rollback must be retried and reported rather than silently leaving orphan records behind.
+    private func DeleteCandidates(_ recordIDs: [CKRecord.ID]) async throws {
+        var cleanupError: (any Error)?
+        for _ in 0..<Self.routeCleanupAttempts {
+            do {
+                try await database.Delete(recordIDs)
+                cleanupError = nil
+                break
+            } catch {
+                cleanupError = error
+            }
+        }
+        if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
+    }
 }
