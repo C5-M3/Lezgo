@@ -86,6 +86,34 @@ struct LiveTripServiceTests {
         )
     }
 
+    /// Hands a phone a trip record read earlier, so its write lands after another phone changed the trip.
+    private final class StaleTripReadDatabase: CloudDatabase {
+        private let fake: FakeCloudDatabase
+        private let staleTrip: CKRecord
+
+        init(server: FakeCloudServer, userRecordName: String?, staleTrip: CKRecord) {
+            fake = FakeCloudDatabase(server: server, userRecordName: userRecordName)
+            self.staleTrip = staleTrip
+        }
+
+        func CurrentUserRecordName() async throws -> String { try await fake.CurrentUserRecordName() }
+        func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord {
+            if recordID == staleTrip.recordID { return staleTrip }
+            return try await fake.Fetch(recordID)
+        }
+        func Fetch(_ recordIDs: [CKRecord.ID]) async throws -> [CKRecord] { try await fake.Fetch(recordIDs) }
+        func Query(
+            recordType: String,
+            matching conditions: [String: any CKRecordValueProtocol]
+        ) async throws -> [CKRecord] {
+            try await fake.Query(recordType: recordType, matching: conditions)
+        }
+        func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
+            try await fake.Save(records, savePolicy: savePolicy)
+        }
+        func Delete(_ recordIDs: [CKRecord.ID]) async throws { try await fake.Delete(recordIDs) }
+    }
+
     private func Phone(
         _ userRecordName: String?,
         makeRoomCode: @escaping () -> String = { "897654" }
@@ -248,5 +276,35 @@ struct LiveTripServiceTests {
         // The abandoned attempt's new start and route must go, or FetchTrip and the recap see duplicates (#383).
         #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 3)
         #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 1)
+    }
+
+    /// Ending from a trip read before a route change must not write the old route version back over the new route.
+    @Test func EndTripAfterAConcurrentRouteChangeKeepsTheNewRoute() async throws {
+        let agus = Phone("_agus0001")
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        try await agus.StartTrip(tripID: tripID, by: created.myParticipantID)
+        let staleTrip = try await FakeCloudDatabase(server: server, userRecordName: "_agus0001")
+            .Fetch(TripRecordMapper.RecordID(tripID))
+        let stalePhone = LiveTripService(
+            database: StaleTripReadDatabase(
+                server: server, userRecordName: "_agus0001", staleTrip: staleTrip
+            ),
+            clock: { TripFixtures.now }
+        )
+
+        // The route change publishes v2 and removes v1 before the stale reader ends the trip from its v1 copy.
+        try await agus.StartNewDestination(
+            TripPlanFixtures.ciputraToPakuwonCity,
+            tripID: tripID,
+            by: created.myParticipantID
+        )
+        try await stalePhone.EndTrip(tripID: tripID, by: created.myParticipantID)
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.trip.status == .ended)
+        #expect(state.trip.routeVersion == 2)
+        #expect(state.route?.version == 2)
+        #expect(state.waypoints.count == 2)
     }
 }

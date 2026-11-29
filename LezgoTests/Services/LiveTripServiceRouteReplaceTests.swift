@@ -12,17 +12,22 @@ import Testing
 struct LiveTripServiceRouteReplaceTests {
     let server = FakeCloudServer()
 
-    /// Once enabled, answers the next `conflicts` conditional Trip saves with `serverRecordChanged`, as if another
-    /// phone saved the trip just before them. Setup calls happen before `Enable`, so they are not affected.
+    /// One phone whose conditional Trip saves, Deletes or save replies can fail on demand. Setup calls happen
+    /// before any failure is enabled, so they are not affected.
     private final class ConflictingTripSaveDatabase: CloudDatabase {
         private let fake: FakeCloudDatabase
         private var conflictsRemaining = 0
+        private var deleteFailuresRemaining = 0
+        private var networkErrorAfterTripSave = false
+        private(set) var conditionalTripSaves = 0
 
         init(server: FakeCloudServer) {
             fake = FakeCloudDatabase(server: server, userRecordName: "_agus0001")
         }
 
         func Enable(_ conflicts: Int) { conflictsRemaining = conflicts }
+        func FailDeletes(_ count: Int) { deleteFailuresRemaining = count }
+        func FailNextTripSaveWithNetworkAfterSaving() { networkErrorAfterTripSave = true }
 
         func CurrentUserRecordName() async throws -> String { try await fake.CurrentUserRecordName() }
         func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord { try await fake.Fetch(recordID) }
@@ -35,16 +40,30 @@ struct LiveTripServiceRouteReplaceTests {
         }
 
         func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
-            if conflictsRemaining > 0,
-               savePolicy == .ifServerRecordUnchanged,
+            let isTripSave = savePolicy == .ifServerRecordUnchanged
+                && records.contains(where: { $0.recordType == TripRecordMapper.tripType })
+            if conflictsRemaining > 0, isTripSave,
                let trip = records.first(where: { $0.recordType == TripRecordMapper.tripType }) {
                 conflictsRemaining -= 1
+                conditionalTripSaves += 1
                 throw CKError(.serverRecordChanged, userInfo: [CKRecordChangedErrorServerRecordKey: trip])
             }
             try await fake.Save(records, savePolicy: savePolicy)
+            // The server may accept a save and then lose the reply. That is not proof the trip refused this version.
+            if isTripSave, networkErrorAfterTripSave {
+                networkErrorAfterTripSave = false
+                conditionalTripSaves += 1
+                throw CKError(.networkUnavailable)
+            }
         }
 
-        func Delete(_ recordIDs: [CKRecord.ID]) async throws { try await fake.Delete(recordIDs) }
+        func Delete(_ recordIDs: [CKRecord.ID]) async throws {
+            if deleteFailuresRemaining > 0 {
+                deleteFailuresRemaining -= 1
+                throw CKError(.networkUnavailable)
+            }
+            try await fake.Delete(recordIDs)
+        }
     }
 
     private func ConflictingPhone() -> (phone: LiveTripService, database: ConflictingTripSaveDatabase) {
@@ -99,5 +118,77 @@ struct LiveTripServiceRouteReplaceTests {
         #expect(state.trip.routeVersion == 1)
         #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 1)
         #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 3)
+    }
+
+    /// A trip save that succeeds but reports a network error may have been accepted: deleting this attempt's records
+    /// would leave `routeVersion` pointing at a route nobody can read.
+    @Test func AmbiguousTripSaveFailureKeepsTheNewRoute() async throws {
+        let (agus, database) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        try await agus.StartTrip(tripID: tripID, by: created.myParticipantID)
+        database.FailNextTripSaveWithNetworkAfterSaving()
+
+        await #expect(throws: TripServiceError.noNetwork) {
+            try await agus.StartNewDestination(
+                TripPlanFixtures.ciputraToPakuwonCity,
+                tripID: tripID,
+                by: created.myParticipantID
+            )
+        }
+
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.trip.routeVersion == 2)
+        #expect(state.route?.version == 2)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 2)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 5)
+    }
+
+    /// A failed cleanup delete is retried before the replacement runs again, so every abandoned attempt leaves the
+    /// server exactly as it found it even when none of them wins the trip save.
+    @Test func RouteReplaceRetriesAFailedCleanupDelete() async throws {
+        let (agus, database) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        try await agus.StartTrip(tripID: tripID, by: created.myParticipantID)
+        database.Enable(3)
+        database.FailDeletes(1)
+
+        await #expect(throws: TripServiceError.conflict) {
+            try await agus.StartNewDestination(
+                TripPlanFixtures.ciputraToPakuwonCity,
+                tripID: tripID,
+                by: created.myParticipantID
+            )
+        }
+
+        #expect(database.conditionalTripSaves == 3)
+        let state = try await agus.FetchTrip(tripID: tripID)
+        #expect(state.trip.routeVersion == 1)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 1)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 3)
+    }
+
+    /// When cleanup keeps failing, the caller hears the cleanup error and the operation stops: retrying would pile
+    /// up orphan records while pretending the attempt was clean.
+    @Test func RouteReplaceStopsWhenCleanupKeepsFailing() async throws {
+        let (agus, database) = ConflictingPhone()
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let tripID = created.state.trip.id
+        try await agus.StartTrip(tripID: tripID, by: created.myParticipantID)
+        database.Enable(3)
+        database.FailDeletes(Int.max)
+
+        await #expect(throws: TripServiceError.noNetwork) {
+            try await agus.StartNewDestination(
+                TripPlanFixtures.ciputraToPakuwonCity,
+                tripID: tripID,
+                by: created.myParticipantID
+            )
+        }
+
+        #expect(database.conditionalTripSaves == 1)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 2)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 5)
     }
 }

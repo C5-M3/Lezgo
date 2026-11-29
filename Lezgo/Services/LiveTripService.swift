@@ -175,14 +175,19 @@ final class LiveTripService: TripService {
     func EndTrip(tripID: UUID, by leaderID: UUID) async throws {
         try await Run {
             let record = try await database.Fetch(TripRecordMapper.RecordID(tripID))
-            var trip = try TripRecordMapper.MakeTrip(from: record)
+            let trip = try TripRecordMapper.MakeTrip(from: record)
             // Ending twice is harmless: a second phone may still show the button for a moment.
             guard trip.status.isOpen else { return }
             guard trip.leaderParticipantID == leaderID else { throw TripServiceError.notAllowed }
-            trip.status = trip.status == .lobby ? .cancelled : .ended
-            trip.endedAt = clock()
-            TripRecordMapper.Write(trip, into: record)
-            try await database.Save([record], savePolicy: .changedKeys)
+            // Only these two fields belong to ending a trip. Writing the whole fetched record would put an older
+            // `routeVersion` back if a route change won the race, losing the recap route (#383).
+            let endRecord = CKRecord(
+                recordType: TripRecordMapper.tripType,
+                recordID: TripRecordMapper.RecordID(tripID)
+            )
+            endRecord["status"] = (trip.status == .lobby ? TripStatus.cancelled : .ended).rawValue
+            endRecord["endedAt"] = clock()
+            try await database.Save([endRecord], savePolicy: .changedKeys)
         }
     }
 

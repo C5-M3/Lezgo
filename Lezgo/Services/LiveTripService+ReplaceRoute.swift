@@ -11,7 +11,8 @@ import Foundation
 extension LiveTripService {
     /// Saves the new waypoints and route first and the trip last, so a phone never sees a route version without
     /// its route. The trip save is conditional, so a concurrent change makes the whole replacement run again.
-    /// An attempt whose trip save fails deletes the records it created, leaving any record it kept untouched.
+    /// An attempt that loses the trip save deletes the records it created, leaving any record it kept untouched.
+    /// Any other trip save error keeps them, because the save may have reached the server anyway.
     /// - Parameter keepsDestination: a destination still in the same place keeps its record, and with it every
     ///   "I've Arrived" saved for it.
     func ReplaceRoute(
@@ -53,10 +54,22 @@ extension LiveTripService {
                 do {
                     try await database.Save([record], savePolicy: .ifServerRecordUnchanged)
                 } catch {
-                    // The trip did not accept this version. Drop this attempt's records before retrying or giving
-                    // up, so a lost race does not leave a route and stops nobody asked for.
-                    try? await database.Delete(candidateIDs)
+                    // Only a conflict proves the trip refused this version. A network error may hide an accepted
+                    // save, so keep the candidates: deleting them would leave `routeVersion` without its route.
                     guard TripServiceError(cloudKitError: error) == .conflict else { throw error }
+                    // The lost race left no route, so this attempt's records are safe to remove. A failed cleanup
+                    // must be retried and reported rather than silently leaving orphans behind.
+                    var cleanupError: (any Error)?
+                    for _ in 0..<Self.routeCleanupAttempts {
+                        do {
+                            try await database.Delete(candidateIDs)
+                            cleanupError = nil
+                            break
+                        } catch {
+                            cleanupError = error
+                        }
+                    }
+                    if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
                     continue
                 }
                 try await database.Delete(oldRecordIDs)
@@ -65,4 +78,7 @@ extension LiveTripService {
             throw TripServiceError.conflict
         }
     }
+
+    /// How many times an abandoned attempt retries deleting the records it created.
+    private static let routeCleanupAttempts = 3
 }
