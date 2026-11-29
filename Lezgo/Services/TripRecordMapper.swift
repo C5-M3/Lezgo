@@ -96,6 +96,13 @@ enum TripRecordMapper {
         case profile
     }
 
+    /// A fresh record holding only the given fields, for a `.changedKeys` save (#387).
+    static func MakeRecord(_ participant: Participant, fields: Set<ParticipantField>) -> CKRecord {
+        let record = CKRecord(recordType: participantType, recordID: RecordID(participant.id))
+        Write(participant, fields: fields, into: record)
+        return record
+    }
+
     /// Writes the participant's fields into an existing record.
     static func Write(_ participant: Participant, into record: CKRecord) {
         record["tripID"] = TripReference(participant.tripID)

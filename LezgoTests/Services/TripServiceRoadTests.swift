@@ -5,7 +5,6 @@
 //  Created by Nathan Sudiara on 26/10/26.
 //
 
-import CloudKit
 import Foundation
 import Testing
 @testable import Lezgo
@@ -234,159 +233,64 @@ struct TripServiceRoadTests {
         #expect(try #require(try await phones.Budi(in: group)).avatar == before)
     }
 
-    /// Saves a fresh location for one participant during the fetch a field save makes, reproducing a GPS update
-    /// landing between that fetch and the save (SYNC-06, #387).
-    private final class LocationBetweenFetchAndSaveDatabase: CloudDatabase {
-        private let fake: FakeCloudDatabase
-        private let participantRecordID: CKRecord.ID
-        private let update: LocationUpdate
-        private var injected = false
-
-        init(fake: FakeCloudDatabase, participantID: UUID, update: LocationUpdate) {
-            self.fake = fake
-            self.participantRecordID = TripRecordMapper.RecordID(participantID)
-            self.update = update
-        }
-
-        func CurrentUserRecordName() async throws -> String {
-            try await fake.CurrentUserRecordName()
-        }
-
-        func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord {
-            let record = try await fake.Fetch(recordID)
-            if recordID == participantRecordID, injected == false {
-                injected = true
-                var location = CKRecord(recordType: TripRecordMapper.participantType, recordID: recordID)
-                TripRecordMapper.WriteLocation(update, into: location)
-                try await fake.Save([location], savePolicy: .changedKeys)
-            }
-            return record
-        }
-
-        func Fetch(_ recordIDs: [CKRecord.ID]) async throws -> [CKRecord] {
-            try await fake.Fetch(recordIDs)
-        }
-
-        func Query(
-            recordType: String,
-            matching conditions: [String: any CKRecordValueProtocol]
-        ) async throws -> [CKRecord] {
-            try await fake.Query(recordType: recordType, matching: conditions)
-        }
-
-        func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
-            try await fake.Save(records, savePolicy: savePolicy)
-        }
-
-        func Delete(_ recordIDs: [CKRecord.ID]) async throws {
-            try await fake.Delete(recordIDs)
-        }
-    }
-
-    private struct LiveGroup {
-        let server: FakeCloudServer
-        let agus: LiveTripService
-        let tripID: UUID
-        let budiID: UUID
-    }
-
-    /// A live group on the road with its server exposed, so a test can hook into the fetch/save gap.
-    private func MakeLiveGroup() async throws -> LiveGroup {
-        let server = FakeCloudServer()
-        func Phone(_ name: String) -> LiveTripService {
-            LiveTripService(
-                database: FakeCloudDatabase(server: server, userRecordName: name),
-                clock: { TripFixtures.now },
-                pollInterval: .milliseconds(5)
-            )
-        }
-        let agus = Phone("_agus0001")
-        let budi = Phone("_budi7F3A")
-        let created = try await agus.CreateTrip(
-            plan: TripPlanFixtures.tunjunganToPakuwon, profile: TripPlanFixtures.agusProfile
-        )
-        let joined = try await budi.JoinTrip(
-            roomCode: created.state.trip.roomCode, profile: TripPlanFixtures.budiProfile
-        )
-        try await agus.StartTrip(tripID: created.state.trip.id, by: created.myParticipantID)
-        return LiveGroup(server: server, agus: agus, tripID: created.state.trip.id, budiID: joined.myParticipantID)
-    }
-
-    private func SavedBudi(in group: LiveGroup) async throws -> Participant {
-        try #require(try await group.agus.FetchTrip(tripID: group.tripID).participants.first {
-            $0.id == group.budiID
-        })
-    }
-
-    private func SavingBudi(in group: LiveGroup, update: LocationUpdate) -> LiveTripService {
-        LiveTripService(
-            database: LocationBetweenFetchAndSaveDatabase(
-                fake: FakeCloudDatabase(server: group.server, userRecordName: "_budi7F3A"),
-                participantID: group.budiID,
-                update: update
-            ),
-            clock: { TripFixtures.now }
-        )
-    }
-
     @Test func ProfileSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
-        let group = try await MakeLiveGroup()
+        let group = try await LiveTripRaceSupport.MakeGroup()
         let update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
 
-        try await SavingBudi(in: group, update: update).UpdateProfile(
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).UpdateProfile(
             ParticipantProfile(displayName: "Budi Baru", carDescription: "Silver Brio"),
             participantID: group.budiID,
             tripID: group.tripID
         )
 
-        let saved = try await SavedBudi(in: group)
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
         #expect(saved.displayName == "Budi Baru")
         #expect(saved.coordinate == update.coordinate)
         #expect(saved.speedKmh == update.speedKmh)
     }
 
     @Test func AlertSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
-        let group = try await MakeLiveGroup()
+        let group = try await LiveTripRaceSupport.MakeGroup()
         let update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
 
-        try await SavingBudi(in: group, update: update).SetAlert(
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).SetAlert(
             .offRoute, participantID: group.budiID, tripID: group.tripID
         )
 
-        let saved = try await SavedBudi(in: group)
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
         #expect(saved.alert == .offRoute)
         #expect(saved.coordinate == update.coordinate)
         #expect(saved.speedKmh == update.speedKmh)
     }
 
     @Test func WayBackSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
-        let group = try await MakeLiveGroup()
+        let group = try await LiveTripRaceSupport.MakeGroup()
         let update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
         let wayBack = [
             Coordinate(latitude: -7.2620, longitude: 112.7380),
             Coordinate(latitude: -7.2640, longitude: 112.7370)
         ]
 
-        try await SavingBudi(in: group, update: update).SetWayBack(
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).SetWayBack(
             wayBack, participantID: group.budiID, tripID: group.tripID
         )
 
-        let saved = try await SavedBudi(in: group)
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
         #expect(saved.wayBack == wayBack)
         #expect(saved.coordinate == update.coordinate)
         #expect(saved.speedKmh == update.speedKmh)
     }
 
     @Test func ArrivedSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
-        let group = try await MakeLiveGroup()
+        let group = try await LiveTripRaceSupport.MakeGroup()
         let update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
         let destinationID = try #require(try await group.agus.FetchTrip(tripID: group.tripID).destination?.id)
 
-        try await SavingBudi(in: group, update: update).MarkArrived(
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).MarkArrived(
             at: destinationID, participantID: group.budiID, tripID: group.tripID
         )
 
-        let saved = try await SavedBudi(in: group)
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
         #expect(saved.arrivedAtWaypointID == destinationID)
         #expect(saved.coordinate == update.coordinate)
         #expect(saved.speedKmh == update.speedKmh)

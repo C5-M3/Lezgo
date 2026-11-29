@@ -274,13 +274,8 @@ final class LiveTripService: TripService {
             var participant = try TripRecordMapper.MakeParticipant(from: record)
             guard participant.tripID == tripID else { throw TripServiceError.notFound }
             change(&participant)
-            // A fresh record holds only the fields this save changes, so a position saved between the fetch and
-            // this save is left untouched (SYNC-06, #387).
-            let writeRecord = CKRecord(
-                recordType: TripRecordMapper.participantType,
-                recordID: TripRecordMapper.RecordID(participantID)
-            )
-            TripRecordMapper.Write(participant, fields: fields, into: writeRecord)
+            // Only the changed fields go out, so a position saved since the fetch stays (SYNC-06, #387).
+            let writeRecord = TripRecordMapper.MakeRecord(participant, fields: fields)
             try await database.Save([writeRecord], savePolicy: .changedKeys)
         }
     }
