@@ -10,6 +10,9 @@ import SwiftUI
 /// "Start Trip" for the leader, "Waiting for others ..." for a member, "Starting Trip..." once it starts, and no
 /// action while the room is being left: a leave must not show the start's copy or button (ROOM-02, ROOM-07).
 struct TripRoomStartAction: View {
+    /// The row's height, also used to keep the room's bottom inset stable behind a hold menu (#437).
+    static let rowHeight: CGFloat = 56
+
     let viewModel: TripRoomViewModel
     let startAction: TripRoomViewModel.StartAction
     let onStartTrip: () -> Void
@@ -25,7 +28,7 @@ struct TripRoomStartAction: View {
             }
             .font(.headline)
             .foregroundStyle(Color(.tripCardSubtext))
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
         case .startTrip:
             Button("Start Trip", action: onStartTrip)
                 .lezgoGlassButton(.main)
@@ -34,7 +37,7 @@ struct TripRoomStartAction: View {
             Text("Waiting for others ...")
                 .font(.headline)
                 .foregroundStyle(Color(.tripCardSubtext))
-                .frame(maxWidth: .infinity, minHeight: 56)
+                .frame(maxWidth: .infinity, minHeight: Self.rowHeight)
                 .lezgoSurface(.level1, radius: LezgoRadius.card)
         }
     }

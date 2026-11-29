@@ -134,12 +134,11 @@ struct TripRoomView: View {
         // Container-level hiding removes the plain controls; glass buttons need the explicit removal below.
         .accessibilityHidden(heldParticipant != nil)
         .safeAreaInset(edge: .bottom) {
-            if heldParticipant == nil {
-                TripRoomStartAction(viewModel: viewModel, startAction: viewModel.startAction) {
-                    showingStartTripConfirmation = true
-                }
-                .padding(.horizontal).padding(.vertical, 8).background(Color(LezgoSurface.page.color))
-            }
+            TripRoomBottomAction(
+                viewModel: viewModel,
+                onStartTrip: { showingStartTripConfirmation = true },
+                isHolding: heldParticipant != nil
+            )
         }
         .overlay { heldAvatarOverlay(viewModel: viewModel) }
         .sensoryFeedback(.impact, trigger: heldParticipant?.id)
@@ -222,6 +221,31 @@ struct TripRoomView: View {
 
 // MARK: - Subviews
 
+/// The bottom strip: Start Trip for the leader, Waiting for a member. The row leaves the accessibility tree while a
+/// hold menu is up, but its space stays: without it the inset collapses by 72 pt and a bottom-scrolled lobby jumps
+/// during the overlay animation (#437).
+private struct TripRoomBottomAction: View {
+    let viewModel: TripRoomViewModel
+    let onStartTrip: () -> Void
+    let isHolding: Bool
+
+    var body: some View {
+        Group {
+            if !isHolding {
+                TripRoomStartAction(
+                    viewModel: viewModel,
+                    startAction: viewModel.startAction,
+                    onStartTrip: onStartTrip
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: TripRoomStartAction.rowHeight)
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(Color(LezgoSurface.page.color))
+    }
+}
+
 /// The route planner the leader opens with "Edit": on screen exactly while the view model has one, so Back and Save
 /// close it there too.
 private struct EditRouteCover: ViewModifier {
@@ -253,12 +277,22 @@ private struct TripRoomContent: View {
         return { viewModel.RequestEditRoute() }
     }
 
+    /// UI tests pass `-ForceImpreciseLocation` to cover the notice's glass button behind a hold menu (#437).
+    private var isLocationImprecise: Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-ForceImpreciseLocation") { return true }
+        #endif
+        return viewModel.isLocationImprecise
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 TripRoomHeader(viewModel: viewModel)
                 VStack(alignment: .leading, spacing: 28) {
-                    if viewModel.isLocationImprecise { PreciseLocationNotice() }
+                    // Its settings button is glass, so `.accessibilityHidden` cannot remove it: omit the whole
+                    // notice while the modal hold menu is up, as with Start/End Trip (ROOM-03, #437).
+                    if isLocationImprecise && heldParticipantID == nil { PreciseLocationNotice() }
                     TripRoomOverview(
                         startName: viewModel.startPoint?.name,
                         destinationName: viewModel.destination?.name,

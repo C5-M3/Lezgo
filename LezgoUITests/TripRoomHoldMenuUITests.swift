@@ -138,6 +138,28 @@ final class TripRoomHoldMenuUITests: TripRoomUITestCase {
         XCTAssertFalse(app.buttons["Start Trip"].exists, "Start Trip stayed behind the modal menu")
         XCTAssertFalse(app.buttons["Add participants"].exists, "Add participants stayed behind the modal menu")
         XCTAssertFalse(app.buttons["End Trip"].exists, "End Trip stayed behind the modal menu")
+        XCTAssertFalse(app.staticTexts["Participants"].exists, "Participants stayed behind the modal menu")
+        // A direct cell-label query: ParticipantAvatar(named:) waits and scrolls, so it cannot assert absence.
+        // "avatar" keeps it from matching the overlay's own "Budi, White Brio" details.
+        let budiCell = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Budi,", "avatar")
+        ).firstMatch
+        XCTAssertFalse(budiCell.exists, "A participant cell stayed behind the modal menu")
         Attach(named: "Hold menu with the room hidden from VoiceOver")
+    }
+
+    /// The Precise Location notice has a glass button, which `.accessibilityHidden` cannot remove, so the notice
+    /// itself must leave the room while the modal menu is up (ROOM-03, #437).
+    @MainActor
+    func testHeldAvatarMenuHidesPreciseLocationSettingsButton() throws {
+        Launch(debugScreen: "tripRoomLeader", extraArguments: ["-ForceImpreciseLocation"])
+
+        XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10))
+
+        // Hold the leader's own avatar: it is already on screen, so the hold does not race a scroll to a lower row.
+        app.HoldAvatar(named: "Agus")
+        XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Open Settings"].exists, "Precise Location's glass button stayed behind the menu")
+        Attach(named: "Hold menu with the Precise Location notice hidden from VoiceOver")
     }
 }

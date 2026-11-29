@@ -9,7 +9,7 @@ import XCTest
 
 /// Shared setup and gestures for the Trip Room UI suites. A cold simulator asks for location as soon as the room
 /// starts sharing it, so the monitor answers that once and each `Launch` taps once to give it a chance to run.
-/// Not final by design: `TripRoomStartTripUITests` and `TripRoomExitUITests` inherit it.
+/// Not final by design: `TripRoomStartTripUITests`, `TripRoomExitUITests` and `TripRoomHoldMenuUITests` inherit it.
 class TripRoomUITestCase: XCTestCase {
     var app = XCUIApplication()
 
