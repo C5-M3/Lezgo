@@ -124,16 +124,16 @@ struct TripMapAnnouncerTests {
         #expect(again == [.alert(message: String(localized: banner.message))])
     }
 
-    @Test func ABannerShownAgainAfterAnotherOneIsNotRepeated() {
+    @Test func ABannerShownAgainAfterAnotherOnePlaysAgain() {
         var announcer = TripMapAnnouncer()
         let aheadOfLeader = TripMapAlerts.Banner.otherCar(id: Fixtures.citraID, name: "Citra", alert: .aheadOfLeader)
         let offRoute = TripMapAlerts.Banner.mine(.offRoute)
         _ = announcer.Update(guidance: nil, banner: aheadOfLeader, notice: nil)
         _ = announcer.Update(guidance: nil, banner: offRoute, notice: nil)
 
-        let back = announcer.Update(guidance: nil, banner: aheadOfLeader, notice: nil)
+        let again = announcer.Update(guidance: nil, banner: aheadOfLeader, notice: nil)
 
-        #expect(back.isEmpty)
+        #expect(again == [.alert(message: String(localized: aheadOfLeader.message))])
     }
 
     @Test func AStoppedCarPlaysTheAlert() {
