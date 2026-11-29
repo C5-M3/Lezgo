@@ -10,8 +10,9 @@ import SwiftUI
 
 /// The Trip Room lobby on the sample trip, for `DebugScreen`.
 struct SimulatedTripRoomScreen: View {
-    /// A launch argument that overrides how long the simulated leader waits before ending the trip, in seconds. UI
-    /// tests pass a longer delay so they can open a sheet or cover before the critical dialog appears.
+    /// A launch argument that overrides how long the simulated leader waits before ending the trip, in seconds. The
+    /// delay is configurable and UI tests intentionally pass a longer one so a sheet or cover can open first (the
+    /// critical dialog must be answerable above it, ROOM-01).
     static let leaderEndsTripDelayArgument = "-LeaderEndsTripDelay"
 
     let myParticipantID: UUID
@@ -23,9 +24,9 @@ struct SimulatedTripRoomScreen: View {
 
     /// - Parameters:
     ///   - failure: when set, every save fails with this error, to check the error alerts.
-    ///   - leaderEndsTrip: when `true`, the leader exits the room on another phone after a short delay. The delay
-    ///     leaves time for UI tests to open a sheet before the critical dialog appears; pass
-    ///     `-LeaderEndsTripDelay <seconds>` to change it.
+    ///   - leaderEndsTrip: when `true`, the leader exits the room on another phone after a configurable delay. Pass
+    ///     `-LeaderEndsTripDelay <seconds>` to change it. UI tests intentionally pass a longer delay so a sheet or
+    ///     cover can open before the critical dialog appears.
     init(
         myParticipantID: UUID,
         failure: TripServiceError? = nil,
@@ -83,7 +84,8 @@ struct SimulatedTripRoomScreen: View {
 
     private func EndTripAsLeader() async {
         guard leaderEndsTrip else { return }
-        // A short wait so the room is on screen before the leader leaves, as on a real second phone.
+        // Wait so the room, and in UI tests a sheet or cover, is on screen before the leader leaves. The delay comes
+        // from the launch argument and is intentionally longer in UI tests than the default second.
         try? await Task.sleep(for: .seconds(leaderEndsTripDelay))
         try? await tripService.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
     }

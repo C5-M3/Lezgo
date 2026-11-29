@@ -34,8 +34,9 @@ struct SimulatedSeatPhones {
     }
 }
 
-/// The Trip Room on `mine` until the other phone takes the trip over after a short delay, for `DebugScreen`. UI tests
-/// pass `-RoomTakeoverDelay <seconds>` so they can open the Edit Route cover before the dialog appears.
+/// The Trip Room on `mine` until the other phone takes the trip over after a configurable delay, for `DebugScreen`.
+/// Pass `-RoomTakeoverDelay <seconds>` to change it. UI tests intentionally pass a longer delay so the Edit Route
+/// cover can open before the dialog appears.
 struct SimulatedTakenOverRoomScreen: View {
     static let takeoverDelayArgument = "-RoomTakeoverDelay"
 

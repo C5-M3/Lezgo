@@ -131,7 +131,8 @@ struct TripRoomView: View {
             TripRoomStartAction(viewModel: viewModel, isTransitioning: isTransitioning) {
                 showingStartTripConfirmation = true
             }
-            .padding(.horizontal).padding(.vertical, 8)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
             .background(Color(LezgoSurface.page.color))
         }
         .overlay { heldAvatarOverlay(viewModel: viewModel) }
@@ -151,8 +152,7 @@ struct TripRoomView: View {
             }
         )
         .animation(Animation.lezgoSwap.Respecting(reduceMotion: reduceMotion), value: isTransitioning)
-        .navigationBarBackButtonHidden(true)
-        .toolbarVisibility(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true).toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(isPresented: $showingInviteSheet) {
             InviteSheetView(viewModel: viewModel)
         }
