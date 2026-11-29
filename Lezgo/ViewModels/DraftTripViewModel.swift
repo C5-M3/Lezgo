@@ -13,8 +13,8 @@ import Observation
 /// Keeps the saved trip summary, presents the confirmation for "New Trip" and runs the
 /// user's choice:
 /// - Continue: Handled by the parent `HomeViewModel` to restore the trip room or map.
-/// - New Trip: Prompts first, leaves the old trip (End for leader, Exit for member), clears
-///   storage, and opens the trip planner.
+/// - New Trip: Prompts first, leaves the old trip (End for leader, Exit for member), then
+///   clears storage and opens the trip planner only when the server call succeeded.
 @Observable
 @MainActor
 final class DraftTripViewModel {
@@ -27,6 +27,7 @@ final class DraftTripViewModel {
     var isConfirmingNewTrip: Bool = false
     var isPerformingAction: Bool = false
     var errorMessage: String?
+    var isPresentingError: Bool = false
     var wasCancelledByLeader: Bool = false
 
     // MARK: - Initializer
@@ -134,7 +135,8 @@ final class DraftTripViewModel {
     /// Handles confirming creation of a new trip:
     /// - For members: exits the current trip (ExitTrip).
     /// - For leaders: ends the trip for everyone (EndTrip).
-    /// Clears the saved active trip from storage.
+    /// Clears the saved active trip only when leaving the old trip succeeded; otherwise it reports the error and
+    /// keeps the trip on the phone.
     @discardableResult
     func ConfirmNewTrip() async -> Bool {
         isPerformingAction = true
@@ -152,12 +154,13 @@ final class DraftTripViewModel {
             storage.ClearActiveTrip()
             return true
         } catch let error as TripServiceError {
-            storage.ClearActiveTrip()
             errorMessage = String(localized: error.message)
-            return true
+            isPresentingError = true
+            return false
         } catch {
-            storage.ClearActiveTrip()
-            return true
+            errorMessage = error.localizedDescription
+            isPresentingError = true
+            return false
         }
     }
 
