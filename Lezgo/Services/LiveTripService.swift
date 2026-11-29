@@ -175,14 +175,19 @@ final class LiveTripService: TripService {
     func EndTrip(tripID: UUID, by leaderID: UUID) async throws {
         try await Run {
             let record = try await database.Fetch(TripRecordMapper.RecordID(tripID))
-            var trip = try TripRecordMapper.MakeTrip(from: record)
+            let trip = try TripRecordMapper.MakeTrip(from: record)
             // Ending twice is harmless: a second phone may still show the button for a moment.
             guard trip.status.isOpen else { return }
             guard trip.leaderParticipantID == leaderID else { throw TripServiceError.notAllowed }
-            trip.status = trip.status == .lobby ? .cancelled : .ended
-            trip.endedAt = clock()
-            TripRecordMapper.Write(trip, into: record)
-            try await database.Save([record], savePolicy: .changedKeys)
+            // Only these two fields belong to ending a trip. Writing the whole fetched record would put an older
+            // `routeVersion` back if a route change won the race, losing the recap route (#383).
+            let endRecord = CKRecord(
+                recordType: TripRecordMapper.tripType,
+                recordID: TripRecordMapper.RecordID(tripID)
+            )
+            endRecord["status"] = (trip.status == .lobby ? TripStatus.cancelled : .ended).rawValue
+            endRecord["endedAt"] = clock()
+            try await database.Save([endRecord], savePolicy: .changedKeys)
         }
     }
 
@@ -253,15 +258,28 @@ final class LiveTripService: TripService {
 
     // MARK: Writing
 
+    /// The trip record is saved only if nobody changed it since the read; a loser reads it again and reapplies its
+    /// change, so two leader actions at once cannot overwrite each other's fields.
     private func ChangeTrip(_ tripID: UUID, by leaderID: UUID, _ change: (inout Trip) throws -> Void) async throws {
         try await Run {
-            let (trip, record) = try await reader.OpenTrip(tripID, by: leaderID)
-            var changed = trip
-            try change(&changed)
-            TripRecordMapper.Write(changed, into: record)
-            try await database.Save([record], savePolicy: .changedKeys)
+            for _ in 0..<Self.tripSaveAttempts {
+                let (trip, record) = try await reader.OpenTrip(tripID, by: leaderID)
+                var changed = trip
+                try change(&changed)
+                TripRecordMapper.Write(changed, into: record)
+                do {
+                    try await database.Save([record], savePolicy: .ifServerRecordUnchanged)
+                    return
+                } catch {
+                    guard TripServiceError(cloudKitError: error) == .conflict else { throw error }
+                }
+            }
+            throw TripServiceError.conflict
         }
     }
+
+    /// How many times a conditional trip save is tried before giving up with `.conflict`.
+    static let tripSaveAttempts = 3
 
     private func ChangeParticipant(
         _ participantID: UUID,
@@ -353,48 +371,5 @@ extension LiveTripService {
     ) async throws {
         let state = try await Run { try await reader.LoadState(tripID: tripID) }
         if state.IsNameTaken(name, excluding: participantID) { throw TripServiceError.nameAlreadyUsed }
-    }
-}
-
-// MARK: - Replacing the route
-
-extension LiveTripService {
-    /// Saves the new waypoints and route first and the trip last, so a phone never sees a route version without
-    /// its route. The old waypoints and routes are deleted afterwards.
-    /// - Parameter keepsDestination: a destination still in the same place keeps its record, and with it every
-    ///   "I've Arrived" saved for it.
-    private func ReplaceRoute(
-        _ tripID: UUID,
-        with plan: TripPlan,
-        by leaderID: UUID,
-        allowing allowedStatuses: [TripStatus] = [.inTrip],
-        keepsDestination: Bool = false,
-        _ change: (inout Trip) -> Void
-    ) async throws {
-        try await Run {
-            guard plan.isValid else { throw TripServiceError.notAllowed }
-            let (trip, record) = try await reader.OpenTrip(tripID, by: leaderID)
-            guard allowedStatuses.contains(trip.status) else { throw TripServiceError.notAllowed }
-            let oldWaypoints = try await reader.Children(of: tripID, type: TripRecordMapper.waypointType)
-            let oldRoutes = try await reader.Children(of: tripID, type: TripRecordMapper.routeType)
-            let oldDestination = keepsDestination
-                ? try oldWaypoints.map(TripRecordMapper.MakeWaypoint).first { $0.kind == .destination }
-                : nil
-
-            var changed = trip
-            changed.routeVersion += 1
-            change(&changed)
-            let waypoints = plan.MakeWaypoints(tripID: tripID, keeping: oldDestination)
-            let keptRecordIDs = Set(waypoints.map { TripRecordMapper.RecordID($0.id) })
-            let oldRecordIDs = (oldWaypoints + oldRoutes).map(\.recordID).filter { keptRecordIDs.contains($0) == false }
-            let route = Route(id: UUID(), tripID: tripID, version: changed.routeVersion, polyline: plan.polyline)
-            try await database.Save(
-                waypoints.map { TripRecordMapper.MakeRecord($0) } + [TripRecordMapper.MakeRecord(route)],
-                savePolicy: .allKeys
-            )
-            TripRecordMapper.Write(changed, into: record)
-            try await database.Save([record], savePolicy: .changedKeys)
-            try await database.Delete(oldRecordIDs)
-        }
     }
 }
