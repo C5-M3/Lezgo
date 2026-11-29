@@ -222,6 +222,11 @@ final class HomeViewModel {
         draftTripErrorMessage = nil
     }
 
+    /// "OK" on the message that the last trip ended, on Home (US-03).
+    func DismissLastTripEndedNotice() {
+        lastTripEndedNotice = nil
+    }
+
     private func applyActiveSession(_ session: TripSession, isInTrip: Bool) {
         activeDraftTrip = nil
         if isInTrip {

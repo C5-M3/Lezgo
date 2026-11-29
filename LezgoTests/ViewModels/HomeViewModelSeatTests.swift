@@ -77,6 +77,20 @@ struct HomeViewModelSeatTests {
         #expect(storage.LoadActiveTrip() == nil)
     }
 
+    /// `MyTrip` is nil for an ended or cancelled trip (ADR 0031), so refresh removes the card; the Home notice must
+    /// be raised first or the person never learns why the saved trip disappeared (review finding r3-1).
+    @Test func RefreshAfterTheAccountTripEndedShowsTheHomeNotice() async {
+        let service = MockTripService(states: [])
+        let storage = FakeActiveTripStorage(initial: Summary(accountID: "mock-account"))
+        let viewModel = MakeViewModel(storage: storage)
+
+        await viewModel.RefreshActiveTrip(tripService: service)
+
+        #expect(viewModel.lastTripEndedNotice == "Your last trip has ended.")
+        #expect(viewModel.activeDraftTrip == nil)
+        #expect(storage.LoadActiveTrip() == nil)
+    }
+
     @Test func SavedTripStaysWhenICloudCannotBeReached() async {
         let storage = FakeActiveTripStorage(initial: Summary())
         let viewModel = MakeViewModel(storage: storage)

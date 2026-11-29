@@ -303,6 +303,15 @@ private extension HomeView {
     }
 }
 
+#if DEBUG
+extension HomeView {
+    /// Opens Home with a prepared view model, for debug screens that simulate how a trip ended (ADR 0018).
+    init(viewModel: HomeViewModel) {
+        _viewModel = State(initialValue: viewModel)
+    }
+}
+#endif
+
 #Preview {
     HomeView()
 }

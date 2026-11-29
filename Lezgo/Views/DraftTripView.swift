@@ -118,7 +118,8 @@ struct DraftTripView: View {
                     await fetchLiveDurationOnly()
                 }
                 let isOpen = await viewModel.CheckServerStatus()
-                if !isOpen, !viewModel.wasCancelledByLeader {
+                // A live end may arrive while this task is still fetching; let the dialog be seen first.
+                if !isOpen, !viewModel.wasCancelledByLeader, !viewModel.wasEndedWhileListening {
                     onTripEnded()
                 }
             }
@@ -169,6 +170,13 @@ struct DraftTripView: View {
             isPresented: $bindableViewModel.wasCancelledByLeader,
             title: Text(verbatim: viewModel.cancelledTitle),
             message: Text(verbatim: viewModel.cancelledMessage),
+            cancelTitle: nil,
+            confirmTitle: "OK",
+            onConfirm: onTripEnded
+        )
+        .confirmDialog(
+            isPresented: $bindableViewModel.wasEndedWhileListening,
+            title: Text(verbatim: viewModel.endedTitle),
             cancelTitle: nil,
             confirmTitle: "OK",
             onConfirm: onTripEnded
