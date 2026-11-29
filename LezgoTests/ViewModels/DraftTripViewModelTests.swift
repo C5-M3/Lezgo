@@ -313,4 +313,25 @@ struct DraftTripViewModelTests {
         #expect(storage.storedSummary == summary)
         #expect(storage.clearCount == 0)
     }
+
+    @Test("Listening tells the leader when another phone ends the trip")
+    func ListeningNotifiesLeaderWhenTripEnds() async throws {
+        let initialState = SampleTrip.State()
+        let store = InMemoryTripStore(trips: [initialState])
+        let leaderService = InMemoryTripService(store: store, userRecordID: "_agus")
+        let otherPhone = InMemoryTripService(store: store, userRecordID: "_agus-other")
+        let session = TripSession(myParticipantID: SampleTrip.agusID, state: initialState)
+        let summary = ActiveTripSummary.From(session: session)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: leaderService, storage: storage)
+        viewModel.TapNewTrip()
+        let listeningTask = Task { await viewModel.Listen() }
+        await Task.yield()
+        try await otherPhone.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
+        for _ in 0..<10 where viewModel.isConfirmingNewTrip { await Task.yield() }
+        #expect(viewModel.isConfirmingNewTrip == false)
+        #expect(viewModel.summary.status == .cancelled || viewModel.summary.status == .ended)
+        #expect(storage.storedSummary == nil)
+        listeningTask.cancel()
+    }
 }
