@@ -14,10 +14,13 @@ struct SimulatedTripRoomScreen: View {
     /// delay is configurable and UI tests intentionally pass a longer one so a sheet or cover can open first (the
     /// critical dialog must be answerable above it, ROOM-01).
     static let leaderEndsTripDelayArgument = "-LeaderEndsTripDelay"
+    /// Holds this phone's own End/Exit in flight, so UI tests can check the room before it closes (ROOM-02).
+    static let leaveDelayArgument = "-LeaveDelay"
 
     let myParticipantID: UUID
     let leaderEndsTrip: Bool
     private let leaderEndsTripDelay: TimeInterval
+    private let leaveDelay: Duration?
     @State private var tripService: InMemoryTripService
     @State private var isShowingMap = false
     @State private var isRoomClosed = false
@@ -35,9 +38,12 @@ struct SimulatedTripRoomScreen: View {
     ) {
         self.myParticipantID = myParticipantID
         self.leaderEndsTrip = leaderEndsTrip
-        self.leaderEndsTripDelay = leaderEndsTripDelay ?? Self.ConfiguredDelay()
+        self.leaderEndsTripDelay = leaderEndsTripDelay
+            ?? Self.ConfiguredSeconds(for: Self.leaderEndsTripDelayArgument) ?? 1
+        self.leaveDelay = Self.ConfiguredSeconds(for: Self.leaveDelayArgument).map { .seconds($0) }
         let service = SampleTrip.Service(status: .lobby, me: myParticipantID)
         service.simulatedFailure = failure
+        service.leaveDelay = self.leaveDelay
         _tripService = State(initialValue: service)
     }
 
@@ -74,11 +80,11 @@ struct SimulatedTripRoomScreen: View {
         }
     }
 
-    private static func ConfiguredDelay() -> TimeInterval {
+    private static func ConfiguredSeconds(for argument: String) -> TimeInterval? {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: leaderEndsTripDelayArgument),
+        guard let index = arguments.firstIndex(of: argument),
               index + 1 < arguments.count,
-              let seconds = TimeInterval(arguments[index + 1]), seconds >= 0 else { return 1 }
+              let seconds = TimeInterval(arguments[index + 1]), seconds >= 0 else { return nil }
         return seconds
     }
 

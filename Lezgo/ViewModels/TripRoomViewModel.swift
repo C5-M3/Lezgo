@@ -328,14 +328,29 @@ extension TripRoomViewModel {
         locationSharer?.isLocationImprecise ?? false
     }
 
+    /// What ended first in `Listen`, so the group can cancel the rest at once.
+    private enum ListenEvent: Equatable { case seatTaken, tripUpdatesEnded, locationEnded }
+
     /// Follows the trip until the room closes, and shares this phone's position meanwhile (US-04, "Ready").
     func Listen() async {
-        await withTaskGroup(of: Void.self) { group in
+        await withTaskGroup(of: ListenEvent.self) { group in
             if let locationSharer {
-                group.addTask { await locationSharer.Run() }
+                group.addTask {
+                    await locationSharer.Run()
+                    return .locationEnded
+                }
             }
-            group.addTask { await self.FollowSeat() }
-            await FollowTrip()
+            group.addTask {
+                await self.FollowSeat()
+                return .seatTaken
+            }
+            group.addTask {
+                await self.FollowTrip()
+                return .tripUpdatesEnded
+            }
+            // The seat can be lost between snapshots. Stop the trip stream as soon as that happens instead of
+            // waiting for another update: a quiet trip would otherwise keep CloudKit polling behind the dialog.
+            while let event = await group.next(), event == .locationEnded {}
             group.cancelAll()
         }
     }
@@ -352,6 +367,8 @@ extension TripRoomViewModel {
 
     private func FollowTrip() async {
         for await newState in tripService.TripUpdates(tripID: tripID) {
+            // The seat is gone: the takeover dialog is the only thing this phone may show now (ROOM-05).
+            if wasTakenOver { break }
             let isStillInTrip = newState.participants.contains(where: { $0.id == myParticipantID })
 
             state = newState

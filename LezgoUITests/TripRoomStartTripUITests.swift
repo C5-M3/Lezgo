@@ -9,25 +9,18 @@ import XCTest
 
 /// Starting the trip from the Trip Room (US-05). This runs as a UI test because the move to the map happens in the
 /// view, when it sees the trip has started, which a view model test cannot see.
-final class TripRoomStartTripUITests: XCTestCase {
-    private var app = XCUIApplication()
-
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripRoomLeader"]
-        app.launch()
-    }
-
+final class TripRoomStartTripUITests: TripRoomUITestCase {
     /// After the leader confirms the start, the lobby closes and the "Lez Go!" animation opens the map. The leader's
     /// "End Trip" is in the bottom card, out of reach until the card is opened.
     @MainActor
     func testStartTripOpensTheMap() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         let startTrip = app.buttons["Start Trip"]
         XCTAssertTrue(startTrip.waitForExistence(timeout: 5))
         Attach(named: "Lobby before the start")
 
-        startTrip.tap()
+        TapWhenReady(startTrip)
         // The LEZGO logo button; VoiceOver and this test know it as "Start". Citra is offline in the sample trip,
         // so the dialog shows the not-ready warning.
         let start = app.dialog.buttons["Start"]
@@ -53,10 +46,12 @@ final class TripRoomStartTripUITests: XCTestCase {
     /// Cancelling the confirmation keeps everyone in the lobby.
     @MainActor
     func testCancelKeepsTheLobby() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
         let startTrip = app.buttons["Start Trip"]
         XCTAssertTrue(startTrip.waitForExistence(timeout: 5))
 
-        startTrip.tap()
+        TapWhenReady(startTrip)
         let cancel = app.dialog.buttons["Cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 3))
         cancel.tap()
@@ -65,12 +60,38 @@ final class TripRoomStartTripUITests: XCTestCase {
         XCTAssertTrue(startTrip.isHittable)
     }
 
-    private let notReadyWarning = "Some participants are not yet ready, are you sure you want to start the trip?"
+    /// Once the leader confirms End Trip, the Start Trip action must not stay available for a second tap (ROOM-02).
+    /// The leave is held in flight by a debug launch argument, so this checks the room while it is still on screen
+    /// instead of after it has been replaced by Home, where no Start action exists in either build.
+    @MainActor
+    func testStartTripIsUnavailableAfterEndTripConfirmation() throws {
+        Launch(debugScreen: "tripRoomLeader", extraArguments: ["-LeaveDelay", leaveDelay])
 
-    private func Attach(named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
+        TapWhenReady(app.buttons["End Trip"])
+        let confirm = app.dialog.buttons["Confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        confirm.tap()
+
+        XCTAssertFalse(app.dialog.waitForExistence(timeout: 2))
+        // The leave is held in flight, so the room is still on screen and can be inspected before Home replaces it.
+        XCTAssertTrue(app.staticTexts["Participants"].waitForExistence(timeout: 2))
+        XCTAssertFalse(app.buttons["Lead a trip"].exists, "The room closed before the leave could be inspected")
+
+        // A confirmed leave removes the start action and the room's management affordances (ROOM-02, #393). Read the
+        // elements directly: waiting for them to become hittable would make a false assertion out of a timeout.
+        AssertUnavailable(app.buttons["Start Trip"], "Start Trip stayed available while the leave was in flight")
+        AssertUnavailable(app.buttons["Add participants"], "Add stayed available while the leave was in flight")
+        XCTAssertFalse(
+            app.staticTexts["Hold to manage participants"].exists,
+            "The hold hint stayed visible while the leave was in flight"
+        )
+        XCTAssertFalse(app.staticTexts["Starting Trip..."].exists, "A leave must not be labelled as a start")
+
+        XCTAssertTrue(app.buttons["Lead a trip"].waitForExistence(timeout: 15))
+        AssertUnavailable(app.buttons["Start Trip"], "Start Trip came back on Home")
     }
+
+    private let notReadyWarning = "Some participants are not yet ready, are you sure you want to start the trip?"
+    /// Long enough to inspect the held room after the confirmation, short enough to keep the test quick.
+    private let leaveDelay = "8"
 }

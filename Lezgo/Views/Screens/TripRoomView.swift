@@ -96,7 +96,8 @@ struct TripRoomView: View {
     }
 
     private var isTransitioning: Bool {
-        viewModel?.isStartingTrip == true || viewModel?.hasTripStarted == true || hasFiredTripStarted
+        viewModel?.isStartingTrip == true || viewModel?.hasTripStarted == true
+            || viewModel?.isLeaving == true || viewModel?.hasLeft == true || hasFiredTripStarted
     }
 
     /// A question or message the person must answer. `ConfirmDialog` is a SwiftUI overlay, so a UIKit sheet or cover
@@ -130,7 +131,7 @@ struct TripRoomView: View {
             onLeave: { showingLeaveConfirmation = true }
         )
         .safeAreaInset(edge: .bottom) {
-            TripRoomStartAction(viewModel: viewModel, isTransitioning: isTransitioning) {
+            TripRoomStartAction(viewModel: viewModel, startAction: viewModel.startAction) {
                 showingStartTripConfirmation = true
             }
             .padding(.horizontal)

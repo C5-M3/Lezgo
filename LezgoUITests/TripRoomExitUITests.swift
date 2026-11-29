@@ -10,23 +10,7 @@ import XCTest
 /// "Exit Trip" for a member and "End Trip" for the leader, the round button at the top left (US-07). The view model
 /// test checks which confirmation is asked; this checks that the alert shows it with the spec's words, that
 /// "Cancel" keeps the person in the room, and that a critical alert can be answered while a layer covers the room.
-final class TripRoomExitUITests: XCTestCase {
-    private var app = XCUIApplication()
-
-    /// A cold simulator asks for location as soon as the room starts sharing it. Answer the system prompt, otherwise
-    /// it covers the room and the controls below are never tappable. `Launch` taps once so the monitor gets to run.
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        addUIInterruptionMonitor(withDescription: "Location access") { alert in
-            let allow = alert.buttons.matching(
-                NSPredicate(format: "label CONTAINS[c] %@", "Allow While Using")
-            ).firstMatch
-            guard allow.exists else { return false }
-            allow.tap()
-            return true
-        }
-    }
-
+final class TripRoomExitUITests: TripRoomUITestCase {
     @MainActor
     func testMemberIsAskedToExitTheRoom() throws {
         Launch(debugScreen: "tripRoomMember")
@@ -128,33 +112,6 @@ final class TripRoomExitUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Lead a trip"].waitForExistence(timeout: 5))
     }
 
-    /// A system prompt can arrive just after the room loads, so a single tap is not a reliable readiness check. Wait
-    /// for the control to be really tappable; if a prompt is still on top, tap once to let the monitor answer it.
-    @discardableResult
-    private func WaitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
-        let settled = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: element)
-        return XCTWaiter().wait(for: [settled], timeout: timeout) == .completed
-    }
-
-    private func TapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "\(element) never appeared")
-        if !WaitUntilHittable(element, timeout: timeout) {
-            app.tap()
-            XCTAssertTrue(WaitUntilHittable(element, timeout: timeout), "\(element) never became tappable")
-        }
-        element.tap()
-    }
-
-    private func Launch(debugScreen: String, extraArguments: [String] = []) {
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", debugScreen] + extraArguments
-        app.launch()
-        // The room has loaded, so CoreLocation has had a chance to ask. Tap once to let the interruption monitor
-        // answer a prompt that is already up, before the test touches a control it would otherwise consume.
-        _ = app.buttons["Add participants"].waitForExistence(timeout: 10)
-        app.tap()
-    }
-
     private func TapLeave(_ title: String) {
         let button = app.buttons[title]
         // The first launch on a cold simulator can take longer than the room usually needs to load.
@@ -162,12 +119,5 @@ final class TripRoomExitUITests: XCTestCase {
         // At the top of the screen, so it is there without scrolling, whatever the number of cars.
         XCTAssertTrue(button.isHittable)
         button.tap()
-    }
-
-    private func Attach(named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 }

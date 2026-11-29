@@ -9,9 +9,22 @@ import Foundation
 
 /// When the leader may start the trip, and what the confirmation asks first (`specs/UserStories.md` → US-05).
 extension TripRoomViewModel {
-    /// The leader may start alone; `startTripConfirmationTitle` asks first (US-05, "Leader alone").
+    /// What the bottom action shows while the room is open (ROOM-02, ROOM-07).
+    enum StartAction {
+        case startTrip, waitingForOthers, startingTrip, leaving
+    }
+
+    /// A confirmed start shows progress; a confirmed exit hides the action, so a leave is never labelled as a start.
+    var startAction: StartAction {
+        if isLeaving || hasLeft { return .leaving }
+        if isStartingTrip || hasTripStarted { return .startingTrip }
+        return isCurrentUserLeader ? .startTrip : .waitingForOthers
+    }
+
+    /// The leader may start alone; `startTripConfirmationTitle` asks first (US-05, "Leader alone"). A trip being left
+    /// or already left cannot be started again (ROOM-02).
     var canStartTrip: Bool {
-        isCurrentUserLeader && !isStartingTrip && !hasTripStarted
+        isCurrentUserLeader && !isStartingTrip && !hasTripStarted && !isLeaving && !hasLeft
     }
 
     /// True when the leader is the only car in the room, so starting means driving alone.
