@@ -231,15 +231,18 @@ struct MapViewModelTripCreationTests {
         }
     }
 
-    @Test func BackCancellationStopsAnInFlightCreateTrip() async throws {
+    /// Back stops a create still waiting on the service, but a create the service already committed cannot be undone:
+    /// its session must be kept and shown, not dropped as if the trip never existed (review r1-1).
+    @Test func BackCancellationKeepsACommittedTrip() async throws {
         let service = MockTripService(states: [Fixtures.State()])
         let gate = Gate()
         service.whileCreatingTrip = { await gate.wait() }
         let storage = FakeActiveTripStorage()
         let viewModel = MapViewModel(tripService: service, activeTripStorage: storage)
         SetValidRoute(viewModel)
+        var shownTripIDs: [UUID] = []
 
-        let task = viewModel.StartCreateTrip(using: service)
+        let task = viewModel.StartCreateTrip(using: service) { shownTripIDs.append($0.state.trip.id) }
         await Task.yield()
         #expect(viewModel.isCreatingTrip)
 
@@ -248,8 +251,34 @@ struct MapViewModelTripCreationTests {
         await task.value
 
         #expect(task.isCancelled)
-        #expect(storage.storedSummary == nil)
-        #expect(viewModel.createdSession == nil)
+        #expect(shownTripIDs == [Fixtures.tripID])
+        #expect(viewModel.createdSession?.state.trip.id == Fixtures.tripID)
+        #expect(storage.storedSummary?.tripID == Fixtures.tripID)
+        #expect(viewModel.errorMessage == nil)
         #expect(viewModel.isCreatingTrip == false)
+    }
+
+    /// The cancel must be wired to the real Back action, not only to a view model call a test makes itself (r1-3).
+    @Test func HandleBackCancelsAnInFlightCreateTrip() async throws {
+        let service = MockTripService(states: [Fixtures.State()])
+        let gate = Gate()
+        service.whileCreatingTrip = { await gate.wait() }
+        let viewModel = MapViewModel(tripService: service, activeTripStorage: FakeActiveTripStorage())
+        SetValidRoute(viewModel)
+        var backCalls = 0
+        let view = SetRouteView(viewModel: viewModel, onBack: { backCalls += 1 })
+
+        let task = viewModel.StartCreateTrip(using: service)
+        await Task.yield()
+        #expect(viewModel.isCreatingTrip)
+
+        view.HandleBack()
+        gate.open()
+        await task.value
+
+        #expect(backCalls == 1)
+        #expect(task.isCancelled)
+        #expect(viewModel.createdSession?.state.trip.id == Fixtures.tripID)
+        #expect(viewModel.errorMessage == nil)
     }
 }

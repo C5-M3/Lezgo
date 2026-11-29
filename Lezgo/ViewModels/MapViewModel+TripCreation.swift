@@ -8,8 +8,9 @@
 import Foundation
 
 extension MapViewModel {
-    /// Starts `CreateTrip` on a tracked task. Back cancels that task through `CancelCreateTrip`, so a trip the user
-    /// left cannot save itself and open a Trip Room on a screen that no longer exists.
+    /// Starts `CreateTrip` on a tracked task. Back cancels that task through `CancelCreateTrip`, so a create that is
+    /// still waiting on iCloud cannot finish on a screen the user left. Once the service answered, the trip and the
+    /// seat exist: the session is kept and shown rather than silently thrown away (review r1-1).
     /// - Returns: The task, so callers can await it and tests can inspect its cancellation.
     func StartCreateTrip(
         using service: (any TripService)? = nil,
@@ -19,8 +20,9 @@ extension MapViewModel {
             guard let self else { return }
             do {
                 let session = try await self.CreateTrip(using: service)
-                guard Task.isCancelled == false else { return }
                 onCreated?(session)
+            } catch is CancellationError {
+                // Cancelled before the service committed: nothing was saved, and cancellation is not a network error.
             } catch {
                 // CreateTrip already put the failure in errorMessage for the view to show.
             }
@@ -65,12 +67,15 @@ extension MapViewModel {
                 distanceText: distanceStr,
                 estimatedDuration: totalDuration > 0 ? totalDuration : nil
             )
-            // The service can answer after Back cancelled the task; nothing may be saved at that point.
-            guard Task.isCancelled == false else { throw CancellationError() }
+            // The service can answer after Back cancelled the task. The trip and the seat are already committed by
+            // then, so keep the session: dropping it would leave an invisible trip that blocks the next create.
             activeTripStorage.SaveActiveTrip(summary)
             createdSession = session
             errorMessage = nil
             return session
+        } catch let error as CancellationError {
+            // Cancellation before the commit is expected on Back; it must not publish a false "No internet" notice.
+            throw error
         } catch {
             let serviceError = TripServiceError(cloudKitError: error)
             errorMessage = String(localized: serviceError.message)

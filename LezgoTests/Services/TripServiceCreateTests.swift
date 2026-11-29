@@ -51,6 +51,24 @@ struct TripServiceCreateTests {
         #expect(session.state.leader?.avatar == .yellow)
     }
 
+    /// #415: the trip and the seat are committed before `CreateTrip` answers. A caller that cancels while waiting
+    /// therefore cannot roll back by dropping the returned session; it must keep and show it.
+    @Test(arguments: TripPhones.Kind.allCases)
+    func CreateTripCommitsBeforeItAnswers(kind: TripPhones.Kind) async throws {
+        let phones = TripPhones(kind)
+        let session = try await phones.agus.CreateTrip(
+            plan: TripPlanFixtures.tunjunganToPakuwon,
+            profile: TripPlanFixtures.agusProfile
+        )
+
+        let mine = try #require(try await phones.agus.MyTrip())
+        #expect(mine.state.trip.id == session.state.trip.id)
+        #expect(mine.myParticipantID == session.myParticipantID)
+        await #expect(throws: TripServiceError.alreadyInTrip) {
+            try await phones.agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        }
+    }
+
     @Test(arguments: TripPhones.Kind.allCases)
     func NewTripHasASixDigitRoomCode(kind: TripPhones.Kind) async throws {
         let phones = TripPhones(kind)
