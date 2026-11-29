@@ -17,7 +17,7 @@ final class JoinTripViewModel {
     var roomCode: String = "" {
         didSet {
             // Hanya memperbolehkan angka (0-9) dan membatasi maksimal 6 digit
-            let digitsOnly = roomCode.filter { $0.isNumber }
+            let digitsOnly = roomCode.filter { $0.isASCII && $0.isNumber }
             if digitsOnly.count > 6 {
                 roomCode = String(digitsOnly.prefix(6))
             } else if roomCode != digitsOnly {
@@ -44,7 +44,7 @@ final class JoinTripViewModel {
 
     /// Memeriksa apakah format kode ruangan sudah valid (tepat 6 digit angka).
     var isValidCode: Bool {
-        roomCode.count == 6 && roomCode.allSatisfy { $0.isNumber }
+        Trip.IsValidRoomCode(roomCode)
     }
 
     // MARK: - Initializer
@@ -55,7 +55,7 @@ final class JoinTripViewModel {
         storage: (any ActiveTripStorage)? = nil,
         profileStorage: (any ProfileStorage)? = nil
     ) {
-        let digitsOnly = roomCode.filter { $0.isNumber }
+        let digitsOnly = roomCode.filter { $0.isASCII && $0.isNumber }
         self.roomCode = String(digitsOnly.prefix(6))
         self.hasCustomService = tripService != nil
         self.tripService = tripService ?? InMemoryTripService.fallback
