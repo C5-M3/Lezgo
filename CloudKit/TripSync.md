@@ -287,7 +287,7 @@ File: `LiveTripService.swift`. Every operation runs inside `Run { … }`, which 
 | `UpdateLocation` | **One request:** a record with the participant's ID holding only the location fields, saved with `.changedKeys` |
 | `SetAlert`, `SetWayBack`, `MarkArrived`, `UpdateProfile` | Fetch the participant → save a fresh record holding only that field with `.changedKeys` (a position saved since the fetch stays) |
 | `SaveTrail` | Check the caller leads → save the trip's `Trail` record (named `<tripID>-trail`) with `.allKeys`: only the leader writes it |
-| `SaveRoute`, `StartNewDestination` | Save the new waypoints and route **first**, then raise the version on `Trip` with **`.ifServerRecordUnchanged`**, then delete the old ones, so no phone sees a route version without its route. On `.conflict`, read the trip and route again and retry the whole replacement, up to three times |
+| `SaveRoute`, `StartNewDestination` | Save the new waypoints and route **first**, then raise the version on `Trip` with **`.ifServerRecordUnchanged`**, then delete the old ones, so no phone sees a route version without its route. On `.conflict`, read the trip and route again and retry the whole replacement, up to three times. An attempt that loses the trip save deletes only the records it created (its new stops and route); a destination kept by ID is left alone, so its arrivals survive and no orphan duplicates pile up on the server (#383) |
 
 **Error translation** (`TripServiceError+CloudKit.swift`):
 

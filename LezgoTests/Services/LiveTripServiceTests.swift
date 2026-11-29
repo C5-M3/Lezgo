@@ -238,9 +238,15 @@ struct LiveTripServiceTests {
         await gate.WaitUntilFirstSavePaused()
         try await agus.EndTrip(tripID: tripID, by: created.myParticipantID)
         await gate.ReleaseFirstSave()
-        _ = await routeChange.result
+
+        await #expect(throws: TripServiceError.tripEnded) {
+            try await routeChange.value
+        }
 
         let state = try await agus.FetchTrip(tripID: tripID)
         #expect(state.trip.status == .ended)
+        // The abandoned attempt's new start and route must go, or FetchTrip and the recap see duplicates (#383).
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.waypointType }.count == 3)
+        #expect(server.records.values.filter { $0.recordType == TripRecordMapper.routeType }.count == 1)
     }
 }

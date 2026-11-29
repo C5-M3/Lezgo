@@ -11,6 +11,7 @@ import Foundation
 extension LiveTripService {
     /// Saves the new waypoints and route first and the trip last, so a phone never sees a route version without
     /// its route. The trip save is conditional, so a concurrent change makes the whole replacement run again.
+    /// An attempt whose trip save fails deletes the records it created, leaving any record it kept untouched.
     /// - Parameter keepsDestination: a destination still in the same place keeps its record, and with it every
     ///   "I've Arrived" saved for it.
     func ReplaceRoute(
@@ -41,14 +42,20 @@ extension LiveTripService {
                     .map(\.recordID)
                     .filter { keptRecordIDs.contains($0) == false }
                 let route = Route(id: UUID(), tripID: tripID, version: changed.routeVersion, polyline: plan.polyline)
-                try await database.Save(
-                    waypoints.map { TripRecordMapper.MakeRecord($0) } + [TripRecordMapper.MakeRecord(route)],
-                    savePolicy: .allKeys
-                )
+                let candidates = waypoints.map { TripRecordMapper.MakeRecord($0) }
+                    + [TripRecordMapper.MakeRecord(route)]
+                let existingIDs = Set((oldWaypoints + oldRoutes).map(\.recordID))
+                // A kept destination already has a record, so only the new IDs belong to this attempt. Deleting the
+                // kept one would lose its "I've Arrived" and leave the trip without a destination.
+                let candidateIDs = candidates.map(\.recordID).filter { existingIDs.contains($0) == false }
+                try await database.Save(candidates, savePolicy: .allKeys)
                 TripRecordMapper.Write(changed, into: record)
                 do {
                     try await database.Save([record], savePolicy: .ifServerRecordUnchanged)
                 } catch {
+                    // The trip did not accept this version. Drop this attempt's records before retrying or giving
+                    // up, so a lost race does not leave a route and stops nobody asked for.
+                    try? await database.Delete(candidateIDs)
                     guard TripServiceError(cloudKitError: error) == .conflict else { throw error }
                     continue
                 }
