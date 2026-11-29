@@ -337,7 +337,7 @@ Feature: Resume an unfinished trip
 - "Participants" shows everyone's avatar, name and car description; the leader has a crown. Under the list a hint says "Hold to manage participants" to the leader and "Hold to edit your profile" to a member.
 - The list updates within 2 seconds when someone joins, leaves, is removed, edits their profile, or the leader changes.
 - The leader sees "Start Trip". Members see "Waiting for others ...".
-- Under the participants: the leader has "End Trip", a member has "Exit Trip" (US-07). Text buttons, no icon. When the trip starts, every phone moves to the map.
+- Under the participants: the leader has "End Trip", a member has "Exit Trip" (US-07). Text buttons, no icon, except in the Trip Room where the leave button is the round Back-style button at the top left shown in the hi-fi (see US-07 "Leave and end"); the hi-fi wins where it differs from this rule. When the trip starts, every phone moves to the map.
 
 **Invite**
 - "Add" next to "Participants" opens "Add Participants": the room code in large text and "Share Link" (iOS share sheet with the invite link). Leader and members can both invite.
