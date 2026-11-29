@@ -78,4 +78,56 @@ struct CarPlayTripMapTemplateTests {
         template.mapTemplateDidCancelNavigation(template.mapTemplate)
         #expect(NavigationSessionSpy.cancelCalls == 1)
     }
+
+    /// The car on the way, with a guidance session already started by the template.
+    private struct Started {
+        let viewModel: CarPlayTripViewModel
+        let template: CarPlayTripMapTemplate
+        let activeTripMap: ActiveTripMap
+    }
+
+    private func StartedTemplate() async throws -> Started {
+        let activeTripMap = ActiveTripMap()
+        let viewModel = await Fixtures.CarPlay(
+            mirroring: Fixtures.TripMap(states: [Fixtures.State()]), on: activeTripMap
+        )
+        return Started(
+            viewModel: viewModel,
+            template: CarPlayTripMapTemplate(viewModel: viewModel, interfaceController: nil),
+            activeTripMap: activeTripMap
+        )
+    }
+
+    /// The system asked to cancel while this car had already arrived: the ending the system asked for wins, so the
+    /// session is cancelled and never finished (issue #428, CAR-02).
+    @Test func CarPlayCancellationCancelsEvenWhenArrivalIsPending() async throws {
+        let started = try await StartedTemplate()
+        let arrived = Fixtures.TripMap(states: [Fixtures.ArrivedState(citraMetres: 500)])
+        await arrived.Start()
+        // Synchronous swap: screen becomes .arrived now, while the observation Task is only queued.
+        started.activeTripMap.Show(arrived)
+        #expect(started.viewModel.screen == .arrived)
+
+        try NavigationSessionSpy.Install()
+        defer { NavigationSessionSpy.Uninstall() }
+        started.template.mapTemplateDidCancelNavigation(started.template.mapTemplate)
+
+        #expect(NavigationSessionSpy.cancelCalls == 1)
+        #expect(NavigationSessionSpy.finishCalls == 0)
+    }
+
+    /// A car that arrives ends its session with `finishTrip()`, not with a cancellation.
+    @Test func ArrivalStillFinishesTheSession() async throws {
+        let started = try await StartedTemplate()
+        let arrived = Fixtures.TripMap(states: [Fixtures.ArrivedState(citraMetres: 500)])
+        try NavigationSessionSpy.Install()
+        defer { NavigationSessionSpy.Uninstall() }
+
+        await arrived.Start()
+        started.activeTripMap.Show(arrived)
+        for _ in 0..<10 where NavigationSessionSpy.finishCalls == 0 { await Task.yield() }
+
+        #expect(NavigationSessionSpy.finishCalls == 1)
+        #expect(NavigationSessionSpy.cancelCalls == 0)
+    }
 }
