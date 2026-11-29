@@ -59,7 +59,9 @@ extension HomeViewModel {
         activeDraftTrip = summary
         // Home handles URLs and the iCloud refresh as separate tasks, so a link can arrive before this draft was
         // found. Once the draft covers Home, its screen (and the pending code or destination) must not reappear
-        // behind or after it (review r1-1).
+        // behind or after it (review r1-1). A link already consumed also put its place in Set Route's search; cancel
+        // that too, or the planner would reopen showing the destination the draft replaced (review r2-1).
+        CancelPlanLinkSearch()
         inviteRoomCode = nil
         plannedDestination = nil
         ResetSplit()

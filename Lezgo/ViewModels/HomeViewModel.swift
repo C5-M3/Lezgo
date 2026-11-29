@@ -88,6 +88,12 @@ final class HomeViewModel {
     var inviteRoomCode: String?
     /// The place from the last plan link that "Create a trip" from Siri opened; Set Route opens searching for it.
     var plannedDestination: String?
+    /// HomeView connects Set Route here (review r2-1): a destination opens its search, `nil` cancels a search that
+    /// came from a link. Home cannot import the map screen's view model, so the view wires the two together.
+    var planLinkSearch: ((String?) -> Void)?
+    /// `true` while Set Route holds a destination that came from a link, so only that search is cancelled when a
+    /// trip takes over Home.
+    var planLinkIsShown = false
 
     // MARK: - Computed Properties
     var suggestions: [MKLocalSearchCompletion] {
@@ -228,6 +234,8 @@ final class HomeViewModel {
     }
 
     private func applyActiveSession(_ session: TripSession, isInTrip: Bool) {
+        // A live trip takes Home over just like a draft card does: Set Route must not reopen with a link's place.
+        CancelPlanLinkSearch()
         activeDraftTrip = nil
         if isInTrip {
             activeMapSession = session

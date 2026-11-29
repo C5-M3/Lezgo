@@ -11,12 +11,32 @@ import SwiftUI
 struct HomeView: View {
     @Environment(\.tripService) private var tripService
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var viewModel = HomeViewModel()
-    @State private var mapViewModel = MapViewModel()
+    @State private var viewModel: HomeViewModel
+    @State private var mapViewModel: MapViewModel
     @State private var pendingJoinedSession: TripSession?
     @State private var isTripHistoryPresented: Bool = false
     /// What Siri hands over inside the app (US-08): a joined trip or a plan link.
     private let siriHandoff = SiriHandoff.shared
+
+    init() {
+        let planner = MapViewModel()
+        var home = HomeViewModel()
+        Self.WirePlanLink(&home, to: planner)
+        _mapViewModel = State(initialValue: planner)
+        _viewModel = State(initialValue: home)
+    }
+
+    /// Home cannot import a screen's view model, so the view connects them: a plan link opens Set Route's search,
+    /// and a trip taking over Home removes it (review r2-1).
+    private static func WirePlanLink(_ home: inout HomeViewModel, to planner: MapViewModel) {
+        home.planLinkSearch = { destination in
+            if let destination {
+                planner.onAppear(searchingFor: destination)
+            } else {
+                planner.closeSearch()
+            }
+        }
+    }
 
     private var shouldHideHomeControls: Bool {
         viewModel.isTransitioningToTripMap || viewModel.isReturningToTripRoom
@@ -106,11 +126,8 @@ struct HomeView: View {
             SiriLog.Note("Join a trip: Home opens the joined trip")
             viewModel.onTripJoined(session)
         }
-        .onChange(of: viewModel.plannedDestination) { _, destination in
-            guard let destination else { return }
-            mapViewModel.onAppear(searchingFor: destination)
-            viewModel.ShowSplitDestination(.lead)
-            viewModel.plannedDestination = nil
+        .onChange(of: viewModel.plannedDestination) {
+            viewModel.ConsumePlanLink()
         }
         .onChange(of: viewModel.inviteRoomCode) { _, roomCode in
             guard roomCode != nil, viewModel.splitDestination != .join else { return }
@@ -307,7 +324,11 @@ private extension HomeView {
 extension HomeView {
     /// Opens Home with a prepared view model, for debug screens that simulate how a trip ended (ADR 0018).
     init(viewModel: HomeViewModel) {
-        _viewModel = State(initialValue: viewModel)
+        let planner = MapViewModel()
+        var home = viewModel
+        Self.WirePlanLink(&home, to: planner)
+        _mapViewModel = State(initialValue: planner)
+        _viewModel = State(initialValue: home)
     }
 }
 #endif

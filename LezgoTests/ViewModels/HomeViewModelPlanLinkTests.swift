@@ -21,6 +21,19 @@ struct HomeViewModelPlanLinkTests {
         )
     }
 
+    /// Wires Home to Set Route the same way `HomeView` does, so a test can see what the planner holds (review r2-1).
+    private func MakeViewModel(wiredTo planner: MapViewModel) -> HomeViewModel {
+        var viewModel = MakeViewModel()
+        viewModel.planLinkSearch = { destination in
+            if let destination {
+                planner.onAppear(searchingFor: destination)
+            } else {
+                planner.closeSearch()
+            }
+        }
+        return viewModel
+    }
+
     @Test func PlanLinkAsksToPlanATripToThePlace() throws {
         let viewModel = MakeViewModel()
         let url = try #require(URL(string: "lezgo://plan?to=Malang"))
@@ -81,5 +94,77 @@ struct HomeViewModelPlanLinkTests {
         #expect(viewModel.activeDraftTrip != nil)
         #expect(viewModel.plannedDestination == nil)
         #expect(viewModel.splitDestination == nil)
+    }
+
+    /// A link consumed before iCloud answers can already have put its place in Set Route's search. When the draft
+    /// then covers Home that search must go, or the planner reopens showing the destination the draft replaced
+    /// (review r2-1). A running trip (`MyTrip` answered in trip) takes Home over the same way.
+    @Test(arguments: [TripStatus.lobby, .inTrip])
+    func PlanLinkConsumedBeforeMyTripAnswersLeavesNoPlannerSearch(status: TripStatus) async throws {
+        let service = MockTripService(states: [])
+        service.myTrip = TripSession(
+            myParticipantID: TripFixtures.budiID,
+            state: TripMapFixtures.State(status: status)
+        )
+        let planner = MapViewModel()
+        let viewModel = MakeViewModel(wiredTo: planner)
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+
+        viewModel.OpenPlanLink(url)
+        viewModel.ConsumePlanLink()
+        #expect(planner.searchQuery == "Malang")
+        #expect(planner.activeSelectionSheet == .destination(index: 0))
+
+        await viewModel.RefreshActiveTrip(tripService: service)
+
+        #expect(viewModel.activeDraftTrip != nil)
+        #expect(planner.searchQuery.isEmpty)
+        #expect(planner.activeSelectionSheet == nil)
+
+        planner.onAppear()
+        #expect(planner.searchQuery.isEmpty)
+        // The sheet is now only the plain "pick a destination" prompt, not a search filled with "Malang".
+        #expect(planner.activeSelectionSheet == .destination(index: 0))
+    }
+
+    /// The other order: the link is consumed while `MyTrip` is still on its way, so the answer finds a planner that
+    /// already holds the link's place and must cancel it (review r2-1).
+    @Test func PlanLinkConsumedWhileMyTripIsFetchedIsCancelled() async throws {
+        let service = MockTripService(states: [])
+        service.myTrip = TripSession(
+            myParticipantID: TripFixtures.budiID,
+            state: TripMapFixtures.State(status: .lobby)
+        )
+        let planner = MapViewModel()
+        let viewModel = MakeViewModel(wiredTo: planner)
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+        service.whileFindingMyTrip = {
+            viewModel.OpenPlanLink(url)
+            viewModel.ConsumePlanLink()
+        }
+
+        await viewModel.RefreshActiveTrip(tripService: service)
+
+        #expect(viewModel.activeDraftTrip != nil)
+        #expect(planner.searchQuery.isEmpty)
+        #expect(planner.activeSelectionSheet == nil)
+    }
+
+    /// A link that arrives while a trip is actually running is dropped before it can reach the planner at all.
+    @Test func PlanLinkWhileATripIsRunningLeavesThePlannerEmpty() throws {
+        let planner = MapViewModel()
+        let viewModel = MakeViewModel(wiredTo: planner)
+        viewModel.activeMapSession = TripSession(
+            myParticipantID: TripFixtures.budiID,
+            state: TripMapFixtures.State(status: .inTrip)
+        )
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+
+        viewModel.OpenPlanLink(url)
+        viewModel.ConsumePlanLink()
+
+        #expect(viewModel.plannedDestination == nil)
+        #expect(planner.searchQuery.isEmpty)
+        #expect(planner.activeSelectionSheet == nil)
     }
 }
