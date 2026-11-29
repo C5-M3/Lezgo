@@ -58,6 +58,20 @@ final class TripRoomExitUITests: XCTestCase {
         XCTAssertFalse(app.dialog.waitForExistence(timeout: 1))
     }
 
+    /// A critical dialog must be tappable even while the Invite sheet covers the room (ROOM-01).
+    @MainActor
+    func testCriticalAlertAppearsAboveTheInviteSheet() throws {
+        Launch(debugScreen: "tripRoomMemberLeaderEndsTrip")
+        app.buttons["Add participants"].tap()
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 3))
+
+        let alert = app.Dialog("The leader ended the trip.")
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        Attach(named: "Critical dialog above the invite sheet")
+        alert.buttons["OK"].tap()
+        XCTAssertFalse(app.dialog.waitForExistence(timeout: 1))
+    }
+
     private func Launch(debugScreen: String) {
         app = XCUIApplication()
         app.launchArguments = ["-DebugScreen", debugScreen]
