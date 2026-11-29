@@ -342,7 +342,7 @@ extension LiveTripService {
                 try await database.Save([cleared], savePolicy: .changedKeys)
                 return
             } catch {
-                // The next attempt reads the record again, so a save lost to a conflict is retried fairly.
+                // The next attempt re-fetches the record, retrying transient fetch or save failures with fresh data.
                 logger.error(
                     "Alert clear attempt \(attempt) failed: \(error.localizedDescription, privacy: .public)"
                 )
