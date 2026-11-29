@@ -118,7 +118,9 @@ struct TripServiceGroupTests {
             replacing: created.myParticipantID
         )
 
-        #expect(try await phones.agus.FetchTrip(tripID: created.state.trip.id).leader?.id == joined.myParticipantID)
+        // `TripState.leader` comes from the participant query, which is frozen here; the trip record is not.
+        let state = try await phones.agus.FetchTrip(tripID: created.state.trip.id)
+        #expect(state.trip.leaderParticipantID == joined.myParticipantID)
     }
 
     @Test(arguments: TripPhones.Kind.allCases)
