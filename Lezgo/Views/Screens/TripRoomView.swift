@@ -130,13 +130,16 @@ struct TripRoomView: View {
             onInvite: { showingInviteSheet = true },
             onLeave: { showingLeaveConfirmation = true }
         )
+        // The hold menu claims `.isModal`, so the room behind it must leave the accessibility tree (ROOM-03, #394).
+        // Container-level hiding removes the plain controls; glass buttons need the explicit removal below.
+        .accessibilityHidden(heldParticipant != nil)
         .safeAreaInset(edge: .bottom) {
-            TripRoomStartAction(viewModel: viewModel, startAction: viewModel.startAction) {
-                showingStartTripConfirmation = true
+            if heldParticipant == nil {
+                TripRoomStartAction(viewModel: viewModel, startAction: viewModel.startAction) {
+                    showingStartTripConfirmation = true
+                }
+                .padding(.horizontal).padding(.vertical, 8).background(Color(LezgoSurface.page.color))
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-            .background(Color(LezgoSurface.page.color))
         }
         .overlay { heldAvatarOverlay(viewModel: viewModel) }
         .sensoryFeedback(.impact, trigger: heldParticipant?.id)
@@ -281,7 +284,7 @@ private struct TripRoomContent: View {
         .ignoresSafeArea(edges: .top)
         .background(Color(LezgoSurface.page.color))
         .overlay(alignment: .topLeading) {
-            if !isTransitioning {
+            if !isTransitioning && heldParticipantID == nil {
                 TripRoomLeaveButton(viewModel: viewModel, action: onLeave)
                     .padding(.horizontal)
                     .padding(.top, 4)

@@ -59,7 +59,8 @@ final class TripRoomHoldMenuUITests: TripRoomUITestCase {
         XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Remove from Trip"].exists)
         XCTAssertFalse(app.buttons["Set as Trip Leader"].exists)
-        XCTAssertTrue(app.staticTexts["Hold to edit your profile"].exists)
+        // The lobby hint leaves the accessibility tree with the rest of the room while the modal menu is up (#394).
+        XCTAssertFalse(app.staticTexts["Hold to edit your profile"].exists)
     }
 
     @MainActor
