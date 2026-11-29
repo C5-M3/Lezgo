@@ -274,7 +274,7 @@ File: `LiveTripService.swift`. Every operation runs inside `Run { … }`, which 
 
 | Operation | In CloudKit |
 | --- | --- |
-| `CreateTrip` | iCloud user → fetch the account's seat (a live seat: `alreadyInTrip`) → a room code no open trip uses (query, up to 20 tries) → save the `Trip`, every `Waypoint`, the leader's `Participant` and the `Route` in one call → claim the seat with `.ifServerRecordUnchanged` (refused: delete what was saved, `alreadyInTrip`) |
+| `CreateTrip` | iCloud user → fetch the account's seat (a live seat: `alreadyInTrip`) → a room code no open trip uses (query, up to 20 tries) → save the `Trip`, every `Waypoint`, the leader's `Participant` and the `Route` in one call → claim the seat with `.ifServerRecordUnchanged` (refused: `alreadyInTrip`; delete the saved records only when a live seat proves they are not another phone's car, retrying up to 3 times and reporting a persistent cleanup failure) |
 | `JoinTrip` | Query `Trip` by `roomCode` → pick the open one → fetch the seat (a live seat for another trip: `alreadyInTrip`; for this trip: take it over and keep its participant) → otherwise query `Participant` by `tripID` and my `userRecordID` (a member from before seats existed) or save a new one → claim the seat |
 | `MyTrip`, `ResumeTrip`, `SeatTakenOver` | Fetch the seat by ID, then the `Trip` and `Participant` it names in one request; `ResumeTrip` also claims the seat; `SeatTakenOver` fetches the seat every 3rd poll and returns when its session is not this phone's |
 | `FetchTrip` | `TripRecordReader.LoadState` |
