@@ -44,6 +44,8 @@ final class MockTripService: TripService {
     var beforeEachState: ((Int) -> Void)?
     /// When set, `ExitTrip` and `EndTrip` throw it.
     var failure: TripServiceError?
+    /// When set, `ExitTrip` and `EndTrip` throw this instead of `failure`, to test untyped errors from CloudKit.
+    var untypedFailure: (any Error)?
     /// Sent while `ExitTrip` or `EndTrip` is on its way, like an update from the cloud arriving before the request
     /// returns. When set, the stream stays open after `states`.
     var stateWhileLeaving: TripState?
@@ -78,12 +80,14 @@ final class MockTripService: TripService {
     }
 
     func ExitTrip(tripID: UUID, participantID: UUID) async throws {
+        if let untypedFailure { throw untypedFailure }
         if let failure { throw failure }
         await SendWhileLeaving()
         exitedParticipantIDs.append(participantID)
     }
 
     func EndTrip(tripID: UUID, by leaderID: UUID) async throws {
+        if let untypedFailure { throw untypedFailure }
         if let failure { throw failure }
         await SendWhileLeaving()
         endedByLeaderIDs.append(leaderID)

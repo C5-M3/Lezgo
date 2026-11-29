@@ -173,6 +173,13 @@ struct DraftTripView: View {
             confirmTitle: "OK",
             onConfirm: onTripEnded
         )
+        .confirmDialog(
+            isPresented: $bindableViewModel.isPresentingError,
+            title: Text(verbatim: viewModel.errorMessage ?? ""),
+            cancelTitle: nil,
+            confirmTitle: "OK",
+            onConfirm: {}
+        )
     }
 
     // MARK: - Route & Camera Helpers
