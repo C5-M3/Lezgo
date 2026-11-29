@@ -74,7 +74,14 @@ final class LiveTripService: TripService {
                 + waypoints.map { TripRecordMapper.MakeRecord($0) }
                 + [TripRecordMapper.MakeRecord(leader), TripRecordMapper.MakeRecord(route)]
             try await database.Save(records, savePolicy: .allKeys)
-            try await ClaimSeat(tripID: tripID, participantID: leader.id, undoingWith: records)
+            do {
+                try await ClaimSeat(tripID: tripID, participantID: leader.id, undoingWith: records)
+            } catch {
+                // The trip records are committed but this new leader holds no seat. Delete them so no trip is left
+                // that nobody can see or resume; these IDs are new, so no other car can own them (review r2-3).
+                try? await database.Delete(records.map(\.recordID))
+                throw error
+            }
             let state = TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)
             return TripSession(myParticipantID: leader.id, state: state)
         }
@@ -285,17 +292,6 @@ final class LiveTripService: TripService {
             // Only the changed fields go out, so a position saved since the fetch stays (SYNC-06, #387).
             let writeRecord = TripRecordMapper.MakeRecord(participant, fields: fields)
             try await database.Save([writeRecord], savePolicy: .changedKeys)
-        }
-    }
-
-    // MARK: Helpers
-
-    /// Runs one operation and turns any CloudKit or network error into a `TripServiceError`.
-    func Run<Result>(_ work: () async throws -> Result) async throws -> Result {
-        do {
-            return try await work()
-        } catch {
-            throw TripServiceError(cloudKitError: error)
         }
     }
 

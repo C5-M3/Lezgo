@@ -8,6 +8,12 @@
 import Foundation
 
 extension MapViewModel {
+    /// Marks a new create as the owner of the loading state and the saved summary.
+    private func NextCreateGeneration() -> UInt64 {
+        createGeneration += 1
+        return createGeneration
+    }
+
     /// Starts `CreateTrip` on a tracked task. Back cancels that task through `CancelCreateTrip`, so a create that is
     /// still waiting on iCloud cannot finish on a screen the user left. Once the service answered, the trip and the
     /// seat exist: the session is kept and shown rather than silently thrown away (review r1-1).
@@ -16,10 +22,22 @@ extension MapViewModel {
         using service: (any TripService)? = nil,
         onCreated: ((TripSession) -> Void)? = nil
     ) -> Task<Void, Never> {
+        let generation = NextCreateGeneration()
+        // Back keeps this handle until the task settles, so a Save again must not race it (review r2-2).
+        let previous = createTask
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                // Only the newest create owns the handle; an older one must not clear a newer task's handle.
+                if self.createGeneration == generation { self.createTask = nil }
+            }
             do {
-                let session = try await self.CreateTrip(using: service)
+                // A task cancelled before its body started must not call the service at all (review r2-1).
+                try Task.checkCancellation()
+                if let previous { await previous.value }
+                try Task.checkCancellation()
+                let session = try await self.CreateTrip(using: service, generation: generation)
+                guard self.createGeneration == generation else { return }
                 onCreated?(session)
             } catch is CancellationError {
                 // Cancelled before the service committed: nothing was saved, and cancellation is not a network error.
@@ -31,10 +49,10 @@ extension MapViewModel {
         return task
     }
 
-    /// Cancels an in-flight creation. Safe to call when no creation is running.
+    /// Cancels an in-flight creation. Safe to call when no creation is running. The handle stays until the task
+    /// settles, so a Save again waits for this one instead of racing it (review r2-2).
     func CancelCreateTrip() {
         createTask?.cancel()
-        createTask = nil
     }
 
     /// Creates a trip in `LOBBY` with the current route plan, registers the current user as leader,
@@ -42,7 +60,8 @@ extension MapViewModel {
     @discardableResult
     func CreateTrip(
         using service: (any TripService)? = nil,
-        profile: ParticipantProfile? = nil
+        profile: ParticipantProfile? = nil,
+        generation: UInt64? = nil
     ) async throws -> TripSession {
         guard !isCreatingTrip else {
             throw TripServiceError.notAllowed
@@ -52,15 +71,25 @@ extension MapViewModel {
             throw TripServiceError.notAllowed
         }
 
+        let myGeneration = generation ?? NextCreateGeneration()
         isCreatingTrip = true
-        defer { isCreatingTrip = false }
+        defer {
+            // A create cancelled on Back must not turn off the loading state of a newer create (review r2-2).
+            if createGeneration == myGeneration { isCreatingTrip = false }
+        }
 
         let activeService = service ?? tripService
         do {
+            // Do not commit a trip the person already left while the start point was being named (review r2-1).
+            try Task.checkCancellation()
             let session = try await activeService.CreateTrip(
                 plan: await NamingStartPoint(of: plan),
                 profile: profile ?? profileStorage.LoadProfile()
             )
+            guard createGeneration == myGeneration else {
+                // A newer create took over while this one waited on the service: its session must win (review r2-2).
+                throw CancellationError()
+            }
             let distanceStr = totalDistance > 0 ? String(format: "%.1f km", totalDistance / 1000) : nil
             let summary = ActiveTripSummary.From(
                 session: session,

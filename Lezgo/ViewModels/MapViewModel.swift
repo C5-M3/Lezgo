@@ -47,6 +47,8 @@ final class MapViewModel {
     var createdSession: TripSession?
     /// The in-flight trip creation. Back cancels it so a trip the user left cannot save itself afterwards.
     var createTask: Task<Void, Never>?
+    /// Which create owns the loading state and the saved summary; a cancelled one must not change a newer one's.
+    var createGeneration: UInt64 = 0
 
     // MARK: - Computed Trip & Map State
     var routeLegs: [RouteLeg] = []
@@ -100,9 +102,7 @@ final class MapViewModel {
     /// The "Choose on Map" screen while it is open. It opens over the search, which stays as it was.
     var mapPicker: MapPickerViewModel?
 
-    var isSearching: Bool {
-        activeSelectionSheet != nil
-    }
+    var isSearching: Bool { activeSelectionSheet != nil }
 
     init(
         routingService: (any RouteCalculating)? = nil,

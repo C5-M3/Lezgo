@@ -111,4 +111,33 @@ struct TripServiceCreateTests {
         #expect(leader.displayName.isEmpty)
         #expect(session.state.DisplayName(of: leader) == "Leader")
     }
+
+    /// A cancellation between the trip save and the seat claim must leave no trip nobody can resume (review r2-3),
+    /// and must reach the caller as cancellation rather than "No internet" (review r2-4).
+    @Test func CancellationAfterTheTripSaveLeavesNoOrphan() async throws {
+        let server = FakeCloudServer()
+        let database = FakeCloudDatabase(server: server, userRecordName: "_agus0001")
+        let service = LiveTripService(database: database, clock: { TripFixtures.now })
+        var creating: Task<TripSession, Error>?
+        database.afterSave = {
+            guard creating != nil else { return }
+            creating?.cancel()
+            server.nextFailure = CancellationError()
+        }
+        // Hold the task until the hook is installed; a plain `Task {}` could start before `creating` is set.
+        let (ready, readyContinuation) = AsyncStream<Void>.makeStream()
+        let task = Task {
+            for await _ in ready { break }
+            return try await service.CreateTrip(
+                plan: TripPlanFixtures.tunjunganToPakuwon,
+                profile: TripPlanFixtures.agusProfile
+            )
+        }
+        creating = task
+        readyContinuation.yield()
+        readyContinuation.finish()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(server.records.isEmpty)
+    }
 }

@@ -208,34 +208,11 @@ struct MapViewModelTripCreationTests {
         #expect(viewModel.errorMessage != nil)
     }
 
-    /// Holds `CreateTrip` at the service boundary until the test lets it finish, so Back can cancel while it is
-    /// in flight. Unlike a sleep, it never depends on timing.
-    private final class Gate: @unchecked Sendable {
-        private let stream: AsyncStream<Void>
-        private let continuation: AsyncStream<Void>.Continuation
-        private var isOpen = false
-
-        init() {
-            (stream, continuation) = AsyncStream.makeStream(of: Void.self)
-        }
-
-        func wait() async {
-            guard !isOpen else { return }
-            for await _ in stream { return }
-        }
-
-        func open() {
-            isOpen = true
-            continuation.yield()
-            continuation.finish()
-        }
-    }
-
     /// Back stops a create still waiting on the service, but a create the service already committed cannot be undone:
     /// its session must be kept and shown, not dropped as if the trip never existed (review r1-1).
     @Test func BackCancellationKeepsACommittedTrip() async throws {
         let service = MockTripService(states: [Fixtures.State()])
-        let gate = Gate()
+        let gate = CreateTripGate()
         service.whileCreatingTrip = { await gate.wait() }
         let storage = FakeActiveTripStorage()
         let viewModel = MapViewModel(tripService: service, activeTripStorage: storage)
@@ -243,7 +220,7 @@ struct MapViewModelTripCreationTests {
         var shownTripIDs: [UUID] = []
 
         let task = viewModel.StartCreateTrip(using: service) { shownTripIDs.append($0.state.trip.id) }
-        await Task.yield()
+        await gate.entered()
         #expect(viewModel.isCreatingTrip)
 
         viewModel.CancelCreateTrip()
@@ -261,7 +238,7 @@ struct MapViewModelTripCreationTests {
     /// The cancel must be wired to the real Back action, not only to a view model call a test makes itself (r1-3).
     @Test func HandleBackCancelsAnInFlightCreateTrip() async throws {
         let service = MockTripService(states: [Fixtures.State()])
-        let gate = Gate()
+        let gate = CreateTripGate()
         service.whileCreatingTrip = { await gate.wait() }
         let viewModel = MapViewModel(tripService: service, activeTripStorage: FakeActiveTripStorage())
         SetValidRoute(viewModel)
@@ -269,7 +246,7 @@ struct MapViewModelTripCreationTests {
         let view = SetRouteView(viewModel: viewModel, onBack: { backCalls += 1 })
 
         let task = viewModel.StartCreateTrip(using: service)
-        await Task.yield()
+        await gate.entered()
         #expect(viewModel.isCreatingTrip)
 
         view.HandleBack()
@@ -279,6 +256,59 @@ struct MapViewModelTripCreationTests {
         #expect(backCalls == 1)
         #expect(task.isCancelled)
         #expect(viewModel.createdSession?.state.trip.id == Fixtures.tripID)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    /// Cancelling before the task body starts must keep it from ever calling the service (review r2-1).
+    @Test func CancelBeforeTheTaskStartsDoesNotCreate() async throws {
+        let service = MockTripService(states: [Fixtures.State()])
+        var serviceCalls = 0
+        service.whileCreatingTrip = { serviceCalls += 1 }
+        let storage = FakeActiveTripStorage()
+        let viewModel = MapViewModel(tripService: service, activeTripStorage: storage)
+        SetValidRoute(viewModel)
+
+        let task = viewModel.StartCreateTrip(using: service)
+        // No suspension between starting and cancelling, so the task cannot have run its body yet.
+        viewModel.CancelCreateTrip()
+        await task.value
+
+        #expect(task.isCancelled)
+        #expect(serviceCalls == 0)
+        #expect(viewModel.createdSession == nil)
+        #expect(storage.storedSummary == nil)
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.isCreatingTrip == false)
+    }
+
+    /// Back then Save again: the cancelled create's late answer must not clear the new loading state or replace its
+    /// summary, and the new create waits for the cancelled one to settle first (review r2-2).
+    @Test func BackThenSaveAgainKeepsTheNewerCreate() async throws {
+        let first = MockTripService(states: [Fixtures.State()])
+        let gate = CreateTripGate()
+        first.whileCreatingTrip = { await gate.wait() }
+        let storage = FakeActiveTripStorage()
+        let viewModel = MapViewModel(tripService: first, activeTripStorage: storage)
+        SetValidRoute(viewModel)
+
+        let firstTask = viewModel.StartCreateTrip(using: first)
+        await gate.entered()
+        #expect(viewModel.isCreatingTrip)
+
+        viewModel.CancelCreateTrip()
+        viewModel.clearDestinationSearch()
+        SetValidRoute(viewModel) // Back clears the planner; Save again starts from a newly planned route.
+        let secondTask = viewModel.StartCreateTrip(using: InMemoryTripService())
+        #expect(viewModel.createdSession == nil) // The new create waits for the cancelled one to settle.
+
+        gate.open()
+        await firstTask.value
+        await secondTask.value
+
+        let newerID = try #require(viewModel.createdSession?.state.trip.id)
+        #expect(newerID != Fixtures.tripID)
+        #expect(storage.storedSummary?.tripID == newerID)
+        #expect(viewModel.isCreatingTrip == false)
         #expect(viewModel.errorMessage == nil)
     }
 }
