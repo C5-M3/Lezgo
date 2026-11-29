@@ -130,16 +130,6 @@ final class LiveTripService: TripService {
         }
     }
 
-    func RemoveParticipants(_ participantIDs: [UUID], tripID: UUID, by leaderID: UUID) async throws {
-        try await Run {
-            _ = try await reader.OpenTrip(tripID, by: leaderID)
-            guard participantIDs.contains(leaderID) == false else { throw TripServiceError.notAllowed }
-            let members = try await reader.Participants(of: tripID).map(\.id)
-            let removed = participantIDs.filter(members.contains)
-            try await database.Delete(removed.map { TripRecordMapper.RecordID($0) })
-        }
-    }
-
     /// A conditional save: the trip record is saved only if nobody changed it since it was fetched, so when two
     /// phones pick a new leader at once, the first wins and the second gets `.conflict`.
     func SetLeader(_ newLeaderID: UUID, tripID: UUID, replacing expectedLeaderID: UUID) async throws {
