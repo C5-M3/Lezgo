@@ -65,6 +65,8 @@ import SwiftUI
 /// | `glassButtons` | Every button shape in Apple's glass, on a map and on flat backdrops | all |
 /// | `syncCheck` | Sync Check: create, join and hand over a trip through real iCloud, to test sync between phones | N |
 ///
+/// `-LeaderEndsTripDelay <seconds>` and `-RoomTakeoverDelay <seconds>` override the two delays above in UI tests.
+///
 /// ## How to add your screen
 ///
 /// 1. Add a case named after your screen and its variant, for example `case tripRoomLeader`. The case name is the

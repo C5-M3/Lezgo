@@ -34,18 +34,32 @@ struct SimulatedSeatPhones {
     }
 }
 
-/// The Trip Room on `mine` until the other phone takes the trip over after 2 seconds, for `DebugScreen`.
+/// The Trip Room on `mine` until the other phone takes the trip over after a configurable delay, for `DebugScreen`.
+/// Pass `-RoomTakeoverDelay <seconds>` to change it. UI tests intentionally pass a longer delay so the Edit Route
+/// cover can open before the dialog appears.
 struct SimulatedTakenOverRoomScreen: View {
+    static let takeoverDelayArgument = "-RoomTakeoverDelay"
+
+    private let takeoverDelay: TimeInterval
     @State private var phones = SimulatedSeatPhones(status: .lobby)
     @State private var isReady = false
+    @State private var isRoomClosed = false
+
+    init(takeoverDelay: TimeInterval? = nil) {
+        self.takeoverDelay = takeoverDelay ?? Self.ConfiguredDelay()
+    }
 
     var body: some View {
         ZStack {
-            if isReady {
+            if isRoomClosed {
+                HomeView()
+                    .environment(\.tripService, phones.mine)
+            } else if isReady {
                 TripRoomView(
                     tripID: SampleTrip.tripID,
                     myParticipantID: SampleTrip.agusID,
-                    activeTripStorage: SimulatedActiveTripStorage()
+                    activeTripStorage: SimulatedActiveTripStorage(),
+                    onRoomDismiss: { isRoomClosed = true }
                 )
                 .environment(\.tripService, phones.mine)
             }
@@ -53,9 +67,17 @@ struct SimulatedTakenOverRoomScreen: View {
         .task {
             await phones.HoldTheSeat()
             isReady = true
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(takeoverDelay))
             await phones.TakeTheSeatOnTheOtherPhone()
         }
+    }
+
+    private static func ConfiguredDelay() -> TimeInterval {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: takeoverDelayArgument),
+              index + 1 < arguments.count,
+              let seconds = TimeInterval(arguments[index + 1]), seconds >= 0 else { return 2 }
+        return seconds
     }
 }
 
