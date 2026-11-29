@@ -58,6 +58,29 @@ struct JoinTripViewModelTest {
         #expect(viewModel.isValidCode == true)
     }
 
+    @Test("Non-ASCII digits are filtered out and never validate")
+    func NonPlainDigitsAreRejected() {
+        let viewModel = JoinTripViewModel()
+        viewModel.roomCode = "٨٩٧٦٥٤"
+        #expect(viewModel.roomCode.isEmpty)
+        #expect(viewModel.isValidCode == false)
+
+        viewModel.roomCode = "８９７６５４"
+        #expect(viewModel.roomCode.isEmpty)
+        #expect(viewModel.isValidCode == false)
+
+        viewModel.roomCode = "abc987-654xyz"
+        #expect(viewModel.roomCode == "987654")
+        #expect(viewModel.isValidCode == true)
+    }
+
+    @Test("The initializer filters non-ASCII digits too")
+    func InitialRoomCodeUsesTheSharedFilter() {
+        let viewModel = JoinTripViewModel(roomCode: "٨٩٧٦٥٤")
+        #expect(viewModel.roomCode.isEmpty)
+        #expect(viewModel.isValidCode == false)
+    }
+
     @Test("Submit code with invalid format (< 6 digits) should fail and set error message")
     func submitInvalidCodeFormat() async {
         let viewModel = JoinTripViewModel()

@@ -212,7 +212,7 @@ struct JoinTripView: View {
                     submitRoomCode()
                 }
                 .onChange(of: enteredCode) { _, newValue in
-                    let digitsOnly = newValue.filter { $0.isNumber }
+                    let digitsOnly = newValue.filter { $0.isASCII && $0.isNumber }
                     let limited = String(digitsOnly.prefix(6))
                     if enteredCode != limited {
                         enteredCode = limited
