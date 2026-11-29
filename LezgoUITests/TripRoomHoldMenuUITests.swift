@@ -148,17 +148,18 @@ final class TripRoomHoldMenuUITests: TripRoomUITestCase {
         Attach(named: "Hold menu with the room hidden from VoiceOver")
     }
 
-    /// The Precise Location notice has a glass button, which `.accessibilityHidden` cannot remove, so the notice
-    /// itself must leave the room while the modal menu is up (ROOM-03, #437).
+    /// The Precise Location notice keeps its place while the modal menu is up, but its glass Settings button must
+    /// leave the accessibility tree: removing the whole notice reflowed the room (ROOM-03, #437).
     @MainActor
     func testHeldAvatarMenuHidesPreciseLocationSettingsButton() throws {
-        Launch(debugScreen: "tripRoomLeader", extraArguments: ["-ForceImpreciseLocation"])
+        Launch(debugScreen: "tripRoomLeader", extraArguments: ["-ForceImpreciseLocation", "-RevealRoomForLayout"])
 
         XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10))
 
-        // Hold the leader's own avatar: it is already on screen, so the hold does not race a scroll to a lower row.
-        app.HoldAvatar(named: "Agus")
-        XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 3))
+        // The notice's button must leave the tree while the room keeps its layout; press an avatar that is wholly
+        // above the inset, so the hold cannot land on a button instead (#437).
+        HoldAvatarAboveBottomAction(named: "Agus")
+        XCTAssertTrue(app.buttons["Edit Details"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Open Settings"].exists, "Precise Location's glass button stayed behind the menu")
         Attach(named: "Hold menu with the Precise Location notice hidden from VoiceOver")
     }
@@ -199,9 +200,9 @@ final class TripRoomHoldMenuUITests: TripRoomUITestCase {
         )
 
         XCTAssertTrue(app.buttons["Open Settings"].waitForExistence(timeout: 10))
-        // Let the helper scroll the held avatar into view before measuring, so its scroll is not read as a reflow.
-        let avatar = app.ParticipantAvatar(named: "Agus")
-        XCTAssertTrue(avatar.isHittable)
+        // Scroll before measuring, so the scroll is not read as a reflow and the press cannot land on Start Trip
+        // instead of the cell (#437).
+        let avatar = ScrollAvatarAboveBottomAction(named: "Agus")
 
         let overview = app.staticTexts["Overview"]
         let participants = app.staticTexts["Participants"]

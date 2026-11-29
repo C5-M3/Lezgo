@@ -229,8 +229,8 @@ struct TripRoomView: View {
 
 // MARK: - Subviews
 
-/// A prominent glass button cannot be hidden, so the row leaves the tree while held but its measured height stays as
-/// a spacer: without it the inset fell from 93 pt at AX5 to 72 pt and a bottom-scrolled lobby jumped (#437).
+/// A prominent glass button cannot be hidden, so the row leaves the tree while held but its height stays as a spacer.
+/// Only the spacer reserves it: dropping it made a lobby jump, while `.leaving` returns to the base strip (#437).
 private struct TripRoomBottomAction: View {
     let viewModel: TripRoomViewModel
     let onStartTrip: () -> Void
@@ -257,7 +257,7 @@ private struct TripRoomBottomAction: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: measuredRowHeight)
+        .frame(maxWidth: .infinity, minHeight: isHolding ? measuredRowHeight : 0)
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(Color(LezgoSurface.page.color))
