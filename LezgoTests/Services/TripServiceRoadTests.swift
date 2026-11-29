@@ -232,4 +232,75 @@ struct TripServiceRoadTests {
 
         #expect(try #require(try await phones.Budi(in: group)).avatar == before)
     }
+
+    @Test func ProfileSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
+        let group = try await LiveTripRaceSupport.MakeGroup()
+        var update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
+        update.course = 270
+
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).UpdateProfile(
+            ParticipantProfile(displayName: "Budi Baru", carDescription: "Silver Brio"),
+            participantID: group.budiID,
+            tripID: group.tripID
+        )
+
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
+        #expect(saved.displayName == "Budi Baru")
+        #expect(saved.coordinate == update.coordinate)
+        #expect(saved.speedKmh == update.speedKmh)
+        #expect(saved.course == 270)
+    }
+
+    @Test func AlertSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
+        let group = try await LiveTripRaceSupport.MakeGroup()
+        var update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
+        update.course = 270
+
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).SetAlert(
+            .offRoute, participantID: group.budiID, tripID: group.tripID
+        )
+
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
+        #expect(saved.alert == .offRoute)
+        #expect(saved.coordinate == update.coordinate)
+        #expect(saved.speedKmh == update.speedKmh)
+        #expect(saved.course == 270)
+    }
+
+    @Test func WayBackSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
+        let group = try await LiveTripRaceSupport.MakeGroup()
+        var update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
+        update.course = 270
+        let wayBack = [
+            Coordinate(latitude: -7.2620, longitude: 112.7380),
+            Coordinate(latitude: -7.2640, longitude: 112.7370)
+        ]
+
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).SetWayBack(
+            wayBack, participantID: group.budiID, tripID: group.tripID
+        )
+
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
+        #expect(saved.wayBack == wayBack)
+        #expect(saved.coordinate == update.coordinate)
+        #expect(saved.speedKmh == update.speedKmh)
+        #expect(saved.course == 270)
+    }
+
+    @Test func ArrivedSaveKeepsALocationThatArrivedDuringItsFetch() async throws {
+        let group = try await LiveTripRaceSupport.MakeGroup()
+        var update = Update(at: TripFixtures.ciputraWorld, speedKmh: 62, secondsLater: 7)
+        update.course = 270
+        let destinationID = try #require(try await group.agus.FetchTrip(tripID: group.tripID).destination?.id)
+
+        try await LiveTripRaceSupport.SavingBudi(in: group, update: update).MarkArrived(
+            at: destinationID, participantID: group.budiID, tripID: group.tripID
+        )
+
+        let saved = try await LiveTripRaceSupport.SavedBudi(in: group)
+        #expect(saved.arrivedAtWaypointID == destinationID)
+        #expect(saved.coordinate == update.coordinate)
+        #expect(saved.speedKmh == update.speedKmh)
+        #expect(saved.course == 270)
+    }
 }

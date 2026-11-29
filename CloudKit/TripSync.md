@@ -254,6 +254,7 @@ File: `TripRecordMapper.swift`. Converts each model to and from a `CKRecord`.
 - **A `Coordinate` is stored as `latitude` and `longitude` doubles**, as in the spec; a participant without a position has neither.
 - **The route polyline is stored as `Bytes`:** 16 bytes per point (two little-endian doubles). A 10,000-point route is about 160 KB, far below the 1 MB record limit, with no loss of precision.
 - `Write(_:into:)` writes into a fetched record, which the conditional save needs. `WriteLocation(_:into:)` writes only the location fields, so a position save is one request (section 10).
+- `MakeRecord(_:fields:)` builds a fresh record holding only the given participant fields (`alert`, `wayBack`, `arrivedAtWaypointID`, `profile`), and `Write(_:fields:into:)` applies the same encoding. Saving that record with `.changedKeys` leaves a position saved since the fetch untouched (#387).
 
 ### 7.4 RecordReader and InvalidTripRecord
 
@@ -283,7 +284,7 @@ File: `LiveTripService.swift`. Every operation runs inside `Run { … }`, which 
 | `SetLeader` | Fetch the `Trip` → check the current leader equals `replacing` → check the new leader is a member → save with **`.ifServerRecordUnchanged`**. If someone saved the trip in between, CloudKit answers `serverRecordChanged`, returned as `.conflict` |
 | `RemoveParticipants`, `ExitTrip` | Check trip and role → delete `Participant` records |
 | `UpdateLocation` | **One request:** a record with the participant's ID holding only the location fields, saved with `.changedKeys` |
-| `SetAlert`, `SetWayBack`, `MarkArrived`, `UpdateProfile` | Fetch the participant → change → save |
+| `SetAlert`, `SetWayBack`, `MarkArrived`, `UpdateProfile` | Fetch the participant → save a fresh record holding only that field with `.changedKeys` (a position saved since the fetch stays) |
 | `SaveTrail` | Check the caller leads → save the trip's `Trail` record (named `<tripID>-trail`) with `.allKeys`: only the leader writes it |
 | `SaveRoute`, `StartNewDestination` | Save the new waypoints and route **first**, then raise the version on `Trip`, then delete the old ones, so no phone sees a route version without its route |
 
