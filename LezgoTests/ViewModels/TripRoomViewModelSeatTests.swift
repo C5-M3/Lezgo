@@ -74,4 +74,42 @@ struct TripRoomViewModelSeatTests {
 
         #expect(viewModel.wasTakenOver == false)
     }
+
+    /// After the seat is taken over, later snapshots must not stack a removal or end dialog over the takeover dialog.
+    @Test func TakeoverStopsTripUpdatesAndKeepsRemovalDialogsHidden() async throws {
+        let first = MakePhone()
+        let second = MakePhone()
+        let memberPhone = InMemoryTripService(store: store, userRecordID: "_another-account")
+        let session = try await first.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let memberSession = try await memberPhone.JoinTrip(roomCode: session.state.trip.roomCode, profile: nil)
+        let viewModel = TripRoomViewModel(
+            tripService: first,
+            tripID: session.state.trip.id,
+            myParticipantID: session.myParticipantID,
+            initialState: session.state,
+            activeTripStorage: FakeActiveTripStorage()
+        )
+        let listening = Task { await viewModel.Listen() }
+        try await Task.sleep(for: .milliseconds(50))
+
+        _ = try await second.JoinTrip(roomCode: session.state.trip.roomCode, profile: nil)
+        try await WaitUntil { viewModel.wasTakenOver }
+
+        // The new phone keeps using the trip: those snapshots must not reach the phone that lost the seat.
+        try await second.StartTrip(tripID: session.state.trip.id, by: session.myParticipantID)
+        try await second.SetLeader(
+            memberSession.myParticipantID, tripID: session.state.trip.id, replacing: session.myParticipantID
+        )
+        try await second.RemoveParticipants(
+            [session.myParticipantID], tripID: session.state.trip.id, by: memberSession.myParticipantID
+        )
+        try await second.EndTrip(tripID: session.state.trip.id, by: memberSession.myParticipantID)
+        try await Task.sleep(for: .milliseconds(150))
+        listening.cancel()
+
+        #expect(viewModel.wasTakenOver)
+        #expect(viewModel.wasRemovedFromTrip == false)
+        #expect(viewModel.wasEndedByLeader == false)
+        #expect(viewModel.hasTripStarted == false)
+    }
 }
