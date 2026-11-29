@@ -338,6 +338,18 @@ struct TripServiceGroupTests {
         #expect(try await phones.budi.FetchTrip(tripID: group.tripID).trip.status == .cancelled)
     }
 
+    /// A member must be refused even after the trip has ended (#390).
+    @Test(arguments: TripPhones.Kind.allCases)
+    func MemberCannotEndAnAlreadyEndedTrip(kind: TripPhones.Kind) async throws {
+        let phones = TripPhones(kind)
+        let group = try await phones.MakeGroup()
+        try await phones.agus.EndTrip(tripID: group.tripID, by: group.agusID)
+
+        await #expect(throws: TripServiceError.notAllowed) {
+            try await phones.budi.EndTrip(tripID: group.tripID, by: group.budiID)
+        }
+    }
+
     @Test(arguments: TripPhones.Kind.allCases)
     func MemberCannotEndTheTrip(kind: TripPhones.Kind) async throws {
         let phones = TripPhones(kind)
