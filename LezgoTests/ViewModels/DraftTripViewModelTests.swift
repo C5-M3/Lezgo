@@ -262,4 +262,38 @@ struct DraftTripViewModelTests {
         #expect(storage.clearCount == 1)
         listeningTask.cancel()
     }
+
+    @Test("A failed EndTrip reports an error and keeps the saved trip")
+    func FailedNewTripKeepsSavedTripAfterEndTripFailure() async {
+        let summary = makeLeaderSummary()
+        let service = MockTripService(states: [SampleTrip.State()])
+        service.failure = .noNetwork
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
+
+        let success = await viewModel.ConfirmNewTrip()
+
+        #expect(success == false)
+        #expect(viewModel.errorMessage == String(localized: TripServiceError.noNetwork.message))
+        #expect(viewModel.isPresentingError == true)
+        #expect(viewModel.isConfirmingNewTrip == false)
+        #expect(storage.storedSummary == summary)
+        #expect(storage.clearCount == 0)
+    }
+
+    @Test("A failed ExitTrip keeps the member's saved trip")
+    func FailedNewTripKeepsSavedTripAfterExitTripFailure() async {
+        let summary = makeMemberSummary()
+        let service = MockTripService(states: [SampleTrip.State()])
+        service.failure = .conflict
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
+
+        let success = await viewModel.ConfirmNewTrip()
+
+        #expect(success == false)
+        #expect(viewModel.isPresentingError == true)
+        #expect(storage.storedSummary == summary)
+        #expect(storage.clearCount == 0)
+    }
 }
