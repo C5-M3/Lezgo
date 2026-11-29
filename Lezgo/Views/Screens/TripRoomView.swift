@@ -129,13 +129,6 @@ struct TripRoomView: View {
         .animation(Animation.lezgoSwap.Respecting(reduceMotion: reduceMotion), value: isTransitioning)
         .navigationBarBackButtonHidden(true)
         .toolbarVisibility(.hidden, for: .navigationBar)
-        .modifier(TripRoomAlertsModifier(
-            viewModel: viewModel,
-            showingLeave: $showingLeaveConfirmation,
-            participantToRemove: $participantToRemove,
-            participantToMakeLeader: $participantToMakeLeader,
-            dismissAction: { dismiss() }
-        ))
         .sheet(isPresented: $showingInviteSheet) {
             InviteSheetView(viewModel: viewModel)
         }
@@ -143,6 +136,14 @@ struct TripRoomView: View {
             EditProfileSheetView(viewModel: viewModel, participant: participant)
         }
         .modifier(EditRouteCover(viewModel: viewModel))
+        // Critical alerts must sit above every sheet and cover, or the user cannot answer them (ROOM-01).
+        .modifier(TripRoomAlertsModifier(
+            viewModel: viewModel,
+            showingLeave: $showingLeaveConfirmation,
+            participantToRemove: $participantToRemove,
+            participantToMakeLeader: $participantToMakeLeader,
+            dismissAction: { dismiss() }
+        ))
         // The hi-fi is dark only: BrandYellow text has no contrast on a light background (US-04, "Room").
         .preferredColorScheme(.dark)
     }

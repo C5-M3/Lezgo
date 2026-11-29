@@ -43,7 +43,7 @@ import SwiftUI
 /// | `draftTripLeader` | Draft Road Trip screen for the leader | R |
 /// | `tripRoomLeader` | Trip Room lobby on the leader's phone (Agus) | O |
 /// | `tripRoomMember` | Trip Room lobby on a member's phone (Budi) | O |
-/// | `tripRoomMemberLeaderEndsTrip` | Member's Trip Room (Budi) where the leader exits after 1 second | O |
+/// | `tripRoomMemberLeaderEndsTrip` | Member's Trip Room (Budi) where the leader exits after 15 seconds | O |
 /// | `tripRoomLeaderOffline` | Trip Room lobby on the leader's phone where every save fails with no network | O |
 /// | `tripMapLeader` | Trip Started map on the leader's phone (Agus), with a simulated drive | N |
 /// | `tripMapLeaderCarPlay` | The On the Go list on the leader's phone (Agus) while CarPlay is connected | O |

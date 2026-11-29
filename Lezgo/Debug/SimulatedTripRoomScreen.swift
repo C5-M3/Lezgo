@@ -17,7 +17,8 @@ struct SimulatedTripRoomScreen: View {
 
     /// - Parameters:
     ///   - failure: when set, every save fails with this error, to check the error alerts.
-    ///   - leaderEndsTrip: when `true`, the leader exits the room on another phone after 1 second.
+    ///   - leaderEndsTrip: when `true`, the leader exits the room on another phone after 15 seconds. The delay
+    ///     leaves time for UI tests to open a sheet before the critical dialog appears.
     init(myParticipantID: UUID, failure: TripServiceError? = nil, leaderEndsTrip: Bool = false) {
         self.myParticipantID = myParticipantID
         self.leaderEndsTrip = leaderEndsTrip
@@ -54,7 +55,7 @@ struct SimulatedTripRoomScreen: View {
     private func EndTripAsLeader() async {
         guard leaderEndsTrip else { return }
         // A short wait so the room is on screen before the leader leaves, as on a real second phone.
-        try? await Task.sleep(for: .seconds(1))
+        try? await Task.sleep(for: .seconds(15))
         try? await tripService.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
     }
 }

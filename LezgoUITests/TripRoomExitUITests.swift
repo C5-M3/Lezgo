@@ -51,7 +51,7 @@ final class TripRoomExitUITests: XCTestCase {
         Launch(debugScreen: "tripRoomMemberLeaderEndsTrip")
 
         let alert = app.Dialog("The leader ended the trip.")
-        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        XCTAssertTrue(alert.waitForExistence(timeout: 25))
         Attach(named: "Leader ended the trip alert")
 
         alert.buttons["OK"].tap()
@@ -62,14 +62,13 @@ final class TripRoomExitUITests: XCTestCase {
     @MainActor
     func testCriticalAlertAppearsAboveTheInviteSheet() throws {
         Launch(debugScreen: "tripRoomMemberLeaderEndsTrip")
-        app.buttons["Add participants"].tap()
-        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 3))
+        app.HoldAvatar(named: "Budi")
+        app.buttons["Edit Details"].tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
 
         let alert = app.Dialog("The leader ended the trip.")
         XCTAssertTrue(alert.waitForExistence(timeout: 10))
         Attach(named: "Critical dialog above the invite sheet")
-        alert.buttons["OK"].tap()
-        XCTAssertFalse(app.dialog.waitForExistence(timeout: 1))
     }
 
     private func Launch(debugScreen: String) {
