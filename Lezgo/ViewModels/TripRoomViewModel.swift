@@ -352,6 +352,8 @@ extension TripRoomViewModel {
 
     private func FollowTrip() async {
         for await newState in tripService.TripUpdates(tripID: tripID) {
+            // The seat is gone: the takeover dialog is the only thing this phone may show now (ROOM-05).
+            if wasTakenOver { break }
             let isStillInTrip = newState.participants.contains(where: { $0.id == myParticipantID })
 
             state = newState
@@ -360,20 +362,21 @@ extension TripRoomViewModel {
             // No earlier snapshot is needed: I joined this trip, so any snapshot without me means I was removed,
             // even the first one (for example when I was removed before the room finished opening). The update that
             // follows my own exit can arrive before the request returns, so leaving on purpose is not a removal.
-            if !isStillInTrip && !isCurrentUserLeader && !isLeaving && !hasLeft {
+            if !isStillInTrip && !isCurrentUserLeader && !isLeaving && !hasLeft && !wasTakenOver {
                 wasRemovedFromTrip = true
                 activeTripStorage.ClearActiveTrip()
             }
 
             // The leader who ended the trip leaves through Exit, so only the members are told.
-            if !newState.trip.status.isOpen && !isCurrentUserLeader && !isLeaving && !hasLeft && !wasRemovedFromTrip {
+            if !newState.trip.status.isOpen && !isCurrentUserLeader && !isLeaving && !hasLeft && !wasRemovedFromTrip
+                && !wasTakenOver {
                 wasEndedByLeader = true
                 activeTripStorage.ClearActiveTrip()
             }
 
             // Only someone still in the trip moves to the map: a member who is exiting or has exited is gone from
             // the participants, but is not removed, so the check above does not catch them.
-            if !wasRemovedFromTrip && !isLeaving && !hasLeft
+            if !wasRemovedFromTrip && !isLeaving && !hasLeft && !wasTakenOver
                 && (isStillInTrip || isCurrentUserLeader)
                 && newState.trip.status == .inTrip {
                 hasTripStarted = true
