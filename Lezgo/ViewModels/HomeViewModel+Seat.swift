@@ -57,5 +57,11 @@ extension HomeViewModel {
         isDraftTripFromAnotherPhone = isSameTrip == false
         activeTripStorage.SaveActiveTrip(summary)
         activeDraftTrip = summary
+        // Home handles URLs and the iCloud refresh as separate tasks, so a link can arrive before this draft was
+        // found. Once the draft covers Home, its screen (and the pending code or destination) must not reappear
+        // behind or after it (review r1-1).
+        inviteRoomCode = nil
+        plannedDestination = nil
+        ResetSplit()
     }
 }

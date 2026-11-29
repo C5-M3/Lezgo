@@ -62,4 +62,24 @@ struct HomeViewModelPlanLinkTests {
 
         #expect(viewModel.plannedDestination == nil)
     }
+
+    /// A plan link can also arrive before iCloud answers with the draft trip: Set Route from the link must not stay
+    /// open behind the draft card or come back when the draft is cleared (review r1-1).
+    @Test func DraftTripFoundAfterAPlanLinkCancelsTheDestination() async throws {
+        let service = MockTripService(states: [])
+        service.myTrip = TripSession(
+            myParticipantID: TripFixtures.budiID,
+            state: TripMapFixtures.State(status: .lobby)
+        )
+        let viewModel = MakeViewModel()
+        let url = try #require(URL(string: "lezgo://plan?to=Malang"))
+
+        viewModel.OpenPlanLink(url)
+        viewModel.ShowSplitDestination(.lead)
+        await viewModel.RefreshActiveTrip(tripService: service)
+
+        #expect(viewModel.activeDraftTrip != nil)
+        #expect(viewModel.plannedDestination == nil)
+        #expect(viewModel.splitDestination == nil)
+    }
 }
