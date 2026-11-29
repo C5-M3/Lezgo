@@ -257,6 +257,16 @@ struct FormationAlertDetectorTests {
         #expect(Alert(after: readings) == .none)
     }
 
+    @Test func CarParkedBesideTheDestinationHasNoPassedDestinationAlert() {
+        // 200 m west of the final leg and 30 m past its end: next to the mall, not driving through it.
+        let parked = Self.Along(2 * Self.checkpointAlongRoute + 30, sideways: 200)
+        let readings = [0.0, 5].map {
+            State(at: $0, budi: parked, agus: Self.nearDestination, currentWaypointIndex: 2)
+        }
+
+        #expect(Alert(after: readings) == .none)
+    }
+
     // MARK: Ahead of leader
 
     @Test(arguments: [(seconds: 4.0, alert: FormationAlert.none), (5, .aheadOfLeader)])
