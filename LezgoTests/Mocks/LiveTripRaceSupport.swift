@@ -10,6 +10,8 @@ import Testing
 
 /// A live group whose server a test can hook into between a participant fetch and its save (SYNC-06, #387).
 enum LiveTripRaceSupport {
+    private static let budiRecordName = "_budi7F3A"
+
     struct Group {
         let server: FakeCloudServer
         let agus: LiveTripService
@@ -28,7 +30,7 @@ enum LiveTripRaceSupport {
             )
         }
         let agus = Phone("_agus0001")
-        let budi = Phone("_budi7F3A")
+        let budi = Phone(budiRecordName)
         let created = try await agus.CreateTrip(
             plan: TripPlanFixtures.tunjunganToPakuwon, profile: TripPlanFixtures.agusProfile
         )
@@ -50,7 +52,7 @@ enum LiveTripRaceSupport {
     static func SavingBudi(in group: Group, update: LocationUpdate) -> LiveTripService {
         LiveTripService(
             database: LocationBetweenFetchAndSaveDatabase(
-                fake: FakeCloudDatabase(server: group.server, userRecordName: "_budi7F3A"),
+                fake: FakeCloudDatabase(server: group.server, userRecordName: budiRecordName),
                 participantID: group.budiID,
                 update: update
             ),
