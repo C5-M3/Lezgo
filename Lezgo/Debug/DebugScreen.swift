@@ -43,7 +43,7 @@ import SwiftUI
 /// | `draftTripLeader` | Draft Road Trip screen for the leader | R |
 /// | `tripRoomLeader` | Trip Room lobby on the leader's phone (Agus) | O |
 /// | `tripRoomMember` | Trip Room lobby on a member's phone (Budi) | O |
-/// | `tripRoomMemberLeaderEndsTrip` | Member's Trip Room (Budi) where the leader exits after 15 seconds | O |
+/// | `tripRoomMemberLeaderEndsTrip` | Member's Trip Room (Budi) where the leader exits after 1 second | O |
 /// | `tripRoomLeaderOffline` | Trip Room lobby on the leader's phone where every save fails with no network | O |
 /// | `tripMapLeader` | Trip Started map on the leader's phone (Agus), with a simulated drive | N |
 /// | `tripMapLeaderCarPlay` | The On the Go list on the leader's phone (Agus) while CarPlay is connected | O |
@@ -64,6 +64,8 @@ import SwiftUI
 /// | `joinWhileInATrip` | Room code sheet with another trip's code while the account is in a trip | R |
 /// | `glassButtons` | Every button shape in Apple's glass, on a map and on flat backdrops | all |
 /// | `syncCheck` | Sync Check: create, join and hand over a trip through real iCloud, to test sync between phones | N |
+///
+/// `-LeaderEndsTripDelay <seconds>` and `-RoomTakeoverDelay <seconds>` override the two delays above in UI tests.
 ///
 /// ## How to add your screen
 ///

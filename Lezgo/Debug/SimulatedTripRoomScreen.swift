@@ -10,52 +10,81 @@ import SwiftUI
 
 /// The Trip Room lobby on the sample trip, for `DebugScreen`.
 struct SimulatedTripRoomScreen: View {
+    /// A launch argument that overrides how long the simulated leader waits before ending the trip, in seconds. UI
+    /// tests pass a longer delay so they can open a sheet or cover before the critical dialog appears.
+    static let leaderEndsTripDelayArgument = "-LeaderEndsTripDelay"
+
     let myParticipantID: UUID
     let leaderEndsTrip: Bool
+    private let leaderEndsTripDelay: TimeInterval
     @State private var tripService: InMemoryTripService
     @State private var isShowingMap = false
+    @State private var isRoomClosed = false
 
     /// - Parameters:
     ///   - failure: when set, every save fails with this error, to check the error alerts.
-    ///   - leaderEndsTrip: when `true`, the leader exits the room on another phone after 15 seconds. The delay
-    ///     leaves time for UI tests to open a sheet before the critical dialog appears.
-    init(myParticipantID: UUID, failure: TripServiceError? = nil, leaderEndsTrip: Bool = false) {
+    ///   - leaderEndsTrip: when `true`, the leader exits the room on another phone after a short delay. The delay
+    ///     leaves time for UI tests to open a sheet before the critical dialog appears; pass
+    ///     `-LeaderEndsTripDelay <seconds>` to change it.
+    init(
+        myParticipantID: UUID,
+        failure: TripServiceError? = nil,
+        leaderEndsTrip: Bool = false,
+        leaderEndsTripDelay: TimeInterval? = nil
+    ) {
         self.myParticipantID = myParticipantID
         self.leaderEndsTrip = leaderEndsTrip
+        self.leaderEndsTripDelay = leaderEndsTripDelay ?? Self.ConfiguredDelay()
         let service = SampleTrip.Service(status: .lobby, me: myParticipantID)
         service.simulatedFailure = failure
         _tripService = State(initialValue: service)
     }
 
     var body: some View {
-        TripRoomView(
-            tripID: SampleTrip.tripID,
-            myParticipantID: myParticipantID,
-            activeTripStorage: SimulatedActiveTripStorage(),
-            onTripStarted: { isShowingMap = true }
-        )
-        .environment(\.tripService, tripService)
-        .task { await EndTripAsLeader() }
-        .fullScreenCover(isPresented: $isShowingMap) {
-            TripMapView(
-                viewModel: TripMapViewModel(
+        Group {
+            if isRoomClosed {
+                HomeView()
+                    .environment(\.tripService, tripService)
+            } else {
+                TripRoomView(
                     tripID: SampleTrip.tripID,
                     myParticipantID: myParticipantID,
-                    tripService: tripService,
-                    navigator: SimulatedTripMapNavigator(),
-                    streetNameService: LiveStreetNameService(),
-                    showsStartIntro: true
-                ),
-                onClose: { isShowingMap = false },
-                onReturnToTripRoom: { _ in isShowingMap = false }
-            )
+                    activeTripStorage: SimulatedActiveTripStorage(),
+                    onTripStarted: { isShowingMap = true },
+                    onRoomDismiss: { isRoomClosed = true }
+                )
+                .environment(\.tripService, tripService)
+                .task { await EndTripAsLeader() }
+                .fullScreenCover(isPresented: $isShowingMap) {
+                    TripMapView(
+                        viewModel: TripMapViewModel(
+                            tripID: SampleTrip.tripID,
+                            myParticipantID: myParticipantID,
+                            tripService: tripService,
+                            navigator: SimulatedTripMapNavigator(),
+                            streetNameService: LiveStreetNameService(),
+                            showsStartIntro: true
+                        ),
+                        onClose: { isShowingMap = false },
+                        onReturnToTripRoom: { _ in isShowingMap = false }
+                    )
+                }
+            }
         }
+    }
+
+    private static func ConfiguredDelay() -> TimeInterval {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: leaderEndsTripDelayArgument),
+              index + 1 < arguments.count,
+              let seconds = TimeInterval(arguments[index + 1]), seconds >= 0 else { return 1 }
+        return seconds
     }
 
     private func EndTripAsLeader() async {
         guard leaderEndsTrip else { return }
         // A short wait so the room is on screen before the leader leaves, as on a real second phone.
-        try? await Task.sleep(for: .seconds(15))
+        try? await Task.sleep(for: .seconds(leaderEndsTripDelay))
         try? await tripService.EndTrip(tripID: SampleTrip.tripID, by: SampleTrip.agusID)
     }
 }

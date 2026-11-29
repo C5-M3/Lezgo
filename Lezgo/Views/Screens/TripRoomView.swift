@@ -16,6 +16,8 @@ struct TripRoomView: View {
     /// `nil` uses the phone's saved trip; simulated screens pass one in memory.
     private let activeTripStorage: (any ActiveTripStorage)?
     private let onTripStarted: () -> Void
+    /// Debug screens are not presented by Home, so they supply their own way back; production uses `dismiss()`.
+    private let onRoomDismiss: (() -> Void)?
     @State private var hasFiredTripStarted = false
 
     @State private var showingInviteSheet = false
@@ -33,20 +35,23 @@ struct TripRoomView: View {
         tripID: UUID,
         myParticipantID: UUID,
         activeTripStorage: (any ActiveTripStorage)? = nil,
-        onTripStarted: @escaping () -> Void = {}
+        onTripStarted: @escaping () -> Void = {},
+        onRoomDismiss: (() -> Void)? = nil
     ) {
         self.tripID = tripID
         self.myParticipantID = myParticipantID
         self.activeTripStorage = activeTripStorage
         self.onTripStarted = onTripStarted
+        self.onRoomDismiss = onRoomDismiss
         self._viewModel = State(initialValue: nil)
     }
 
-    init(viewModel: TripRoomViewModel, onTripStarted: @escaping () -> Void = {}) {
+    init(viewModel: TripRoomViewModel, onTripStarted: @escaping () -> Void = {}, onRoomDismiss: (() -> Void)? = nil) {
         self.tripID = viewModel.tripID
         self.myParticipantID = viewModel.myParticipantID
         self.activeTripStorage = nil
         self.onTripStarted = onTripStarted
+        self.onRoomDismiss = onRoomDismiss
         self._viewModel = State(initialValue: viewModel)
     }
 
@@ -92,6 +97,26 @@ struct TripRoomView: View {
         viewModel?.isStartingTrip == true || viewModel?.hasTripStarted == true || hasFiredTripStarted
     }
 
+    /// A question or message the person must answer. `ConfirmDialog` is a SwiftUI overlay, so a UIKit sheet or cover
+    /// above the room would hide it and make its buttons untappable (ROOM-01).
+    private var hasCriticalAlert: Bool {
+        showingStartTripConfirmation || showingLeaveConfirmation
+            || participantToRemove != nil || participantToMakeLeader != nil
+            || viewModel?.wasRemovedFromTrip == true || viewModel?.wasEndedByLeader == true
+            || viewModel?.wasTakenOver == true || viewModel?.errorMessage != nil
+    }
+
+    /// Close every presentation before a critical dialog appears, so it sits on the visible layer and can be answered.
+    private func CloseLayersForCriticalAlert() {
+        showingInviteSheet = false
+        participantToEdit = nil
+        viewModel?.CloseEditRoute()
+    }
+
+    private func DismissRoom() {
+        if let onRoomDismiss { onRoomDismiss() } else { dismiss() }
+    }
+
     private func lobbyView(viewModel: TripRoomViewModel) -> some View {
         TripRoomContent(
             viewModel: viewModel,
@@ -106,8 +131,7 @@ struct TripRoomView: View {
             TripRoomStartAction(viewModel: viewModel, isTransitioning: isTransitioning) {
                 showingStartTripConfirmation = true
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.horizontal).padding(.vertical, 8)
             .background(Color(LezgoSurface.page.color))
         }
         .overlay { heldAvatarOverlay(viewModel: viewModel) }
@@ -136,13 +160,14 @@ struct TripRoomView: View {
             EditProfileSheetView(viewModel: viewModel, participant: participant)
         }
         .modifier(EditRouteCover(viewModel: viewModel))
-        // Critical alerts must sit above every sheet and cover, or the user cannot answer them (ROOM-01).
+        // A SwiftUI overlay under a UIKit sheet is not hittable; close the sheet or cover instead (ROOM-01).
+        .onChange(of: hasCriticalAlert) { _, active in if active { CloseLayersForCriticalAlert() } }
         .modifier(TripRoomAlertsModifier(
             viewModel: viewModel,
             showingLeave: $showingLeaveConfirmation,
             participantToRemove: $participantToRemove,
             participantToMakeLeader: $participantToMakeLeader,
-            dismissAction: { dismiss() }
+            dismissAction: DismissRoom
         ))
         // The hi-fi is dark only: BrandYellow text has no contrast on a light background (US-04, "Room").
         .preferredColorScheme(.dark)
