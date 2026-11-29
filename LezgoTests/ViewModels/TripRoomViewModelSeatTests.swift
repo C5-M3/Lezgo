@@ -112,4 +112,37 @@ struct TripRoomViewModelSeatTests {
         #expect(viewModel.wasEndedByLeader == false)
         #expect(viewModel.hasTripStarted == false)
     }
+
+    /// A lost seat ends `Listen` by itself, even when nobody changes the trip afterwards. A listener still waiting
+    /// on the stream would keep CloudKit polling behind the takeover dialog (ADR 0031).
+    @Test func TakeoverStopsListeningWithoutAnotherSnapshot() async throws {
+        let first = MakePhone()
+        let second = MakePhone()
+        let session = try await first.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let viewModel = TripRoomViewModel(
+            tripService: first,
+            tripID: session.state.trip.id,
+            myParticipantID: session.myParticipantID,
+            initialState: session.state,
+            activeTripStorage: FakeActiveTripStorage()
+        )
+        let listening = Task { await viewModel.Listen() }
+        try await WaitUntil { viewModel.state != nil }
+
+        _ = try await second.JoinTrip(roomCode: session.state.trip.roomCode, profile: nil)
+        try await WaitUntil { viewModel.wasTakenOver }
+
+        // No further trip changes from here: only the seat loss can end the listener.
+        var didFinish = false
+        let observer = Task {
+            await listening.value
+            didFinish = true
+        }
+        try await WaitUntil { didFinish }
+        let stoppedOnTakeover = didFinish
+        listening.cancel()
+        _ = await observer.value
+
+        #expect(stoppedOnTakeover)
+    }
 }

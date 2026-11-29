@@ -18,6 +18,10 @@ final class InMemoryTripService: TripService {
 
     /// When set, every call except `TripUpdates` throws this error, so previews and tests can show error states.
     var simulatedFailure: TripServiceError?
+    #if DEBUG
+    /// Debug screens hold a confirmed leave in flight so UI tests can inspect the room before it closes (ROOM-02).
+    var leaveDelay: Duration?
+    #endif
 
     let store: InMemoryTripStore
     let userRecordID: String
@@ -147,6 +151,9 @@ final class InMemoryTripService: TripService {
     // MARK: Leave and end
 
     func ExitTrip(tripID: UUID, participantID: UUID) async throws {
+        #if DEBUG
+        if let leaveDelay { try? await Task.sleep(for: leaveDelay) }
+        #endif
         try Change(tripID: tripID) { state in
             guard state.trip.leaderParticipantID != participantID else { throw TripServiceError.notAllowed }
             state.participants.removeAll { $0.id == participantID }
@@ -154,6 +161,9 @@ final class InMemoryTripService: TripService {
     }
 
     func EndTrip(tripID: UUID, by leaderID: UUID) async throws {
+        #if DEBUG
+        if let leaveDelay { try? await Task.sleep(for: leaveDelay) }
+        #endif
         try ThrowSimulatedFailure()
         guard let state = store.trips[tripID] else { throw TripServiceError.notFound }
         // Ending twice is harmless: a second phone may still show the button for a moment.

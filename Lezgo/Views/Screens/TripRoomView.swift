@@ -131,7 +131,7 @@ struct TripRoomView: View {
             onLeave: { showingLeaveConfirmation = true }
         )
         .safeAreaInset(edge: .bottom) {
-            TripRoomStartAction(viewModel: viewModel, isTransitioning: isTransitioning) {
+            TripRoomStartAction(viewModel: viewModel, startAction: viewModel.startAction) {
                 showingStartTripConfirmation = true
             }
             .padding(.horizontal)

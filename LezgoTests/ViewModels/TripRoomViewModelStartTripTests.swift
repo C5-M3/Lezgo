@@ -270,11 +270,17 @@ struct TripRoomViewModelStartTripTests {
         #expect(viewModel.canStartTrip == true)
 
         var wasDisabledDuringLeave = false
-        service.whileLeaving = { wasDisabledDuringLeave = viewModel.canStartTrip == false }
+        var wasLeaveActionShown = false
+        service.whileLeaving = {
+            wasDisabledDuringLeave = viewModel.canStartTrip == false
+            wasLeaveActionShown = viewModel.startAction == .leaving
+        }
         try await viewModel.LeaveTrip()
 
         #expect(wasDisabledDuringLeave)
+        #expect(wasLeaveActionShown)
         #expect(viewModel.hasLeft)
         #expect(viewModel.canStartTrip == false)
+        #expect(viewModel.startAction == .leaving)
     }
 }

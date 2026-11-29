@@ -328,14 +328,29 @@ extension TripRoomViewModel {
         locationSharer?.isLocationImprecise ?? false
     }
 
+    /// What ended first in `Listen`, so the group can cancel the rest at once.
+    private enum ListenEvent: Equatable { case seatTaken, tripUpdatesEnded, locationEnded }
+
     /// Follows the trip until the room closes, and shares this phone's position meanwhile (US-04, "Ready").
     func Listen() async {
-        await withTaskGroup(of: Void.self) { group in
+        await withTaskGroup(of: ListenEvent.self) { group in
             if let locationSharer {
-                group.addTask { await locationSharer.Run() }
+                group.addTask {
+                    await locationSharer.Run()
+                    return .locationEnded
+                }
             }
-            group.addTask { await self.FollowSeat() }
-            await FollowTrip()
+            group.addTask {
+                await self.FollowSeat()
+                return .seatTaken
+            }
+            group.addTask {
+                await self.FollowTrip()
+                return .tripUpdatesEnded
+            }
+            // The seat can be lost between snapshots. Stop the trip stream as soon as that happens instead of
+            // waiting for another update: a quiet trip would otherwise keep CloudKit polling behind the dialog.
+            while let event = await group.next(), event == .locationEnded {}
             group.cancelAll()
         }
     }
@@ -362,21 +377,20 @@ extension TripRoomViewModel {
             // No earlier snapshot is needed: I joined this trip, so any snapshot without me means I was removed,
             // even the first one (for example when I was removed before the room finished opening). The update that
             // follows my own exit can arrive before the request returns, so leaving on purpose is not a removal.
-            if !isStillInTrip && !isCurrentUserLeader && !isLeaving && !hasLeft && !wasTakenOver {
+            if !isStillInTrip && !isCurrentUserLeader && !isLeaving && !hasLeft {
                 wasRemovedFromTrip = true
                 activeTripStorage.ClearActiveTrip()
             }
 
             // The leader who ended the trip leaves through Exit, so only the members are told.
-            if !newState.trip.status.isOpen && !isCurrentUserLeader && !isLeaving && !hasLeft && !wasRemovedFromTrip
-                && !wasTakenOver {
+            if !newState.trip.status.isOpen && !isCurrentUserLeader && !isLeaving && !hasLeft && !wasRemovedFromTrip {
                 wasEndedByLeader = true
                 activeTripStorage.ClearActiveTrip()
             }
 
             // Only someone still in the trip moves to the map: a member who is exiting or has exited is gone from
             // the participants, but is not removed, so the check above does not catch them.
-            if !wasRemovedFromTrip && !isLeaving && !hasLeft && !wasTakenOver
+            if !wasRemovedFromTrip && !isLeaving && !hasLeft
                 && (isStillInTrip || isCurrentUserLeader)
                 && newState.trip.status == .inTrip {
                 hasTripStarted = true
