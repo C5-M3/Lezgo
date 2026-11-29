@@ -61,6 +61,7 @@ import SwiftUI
 /// | `tripRoomTakenOver` | Trip Room on Agus's phone when his other phone takes the trip over after 2 s | O |
 /// | `tripMapTakenOver` | Trip Started map on Agus's phone when his other phone takes the trip over after 2 s | N |
 /// | `homeFromAnotherPhone` | Home on a phone without a saved trip while the account's other phone is in a trip | R |
+/// | `homeLastTripEnded` | Home after a saved trip ended, with the ended dialog on Home | R |
 /// | `joinWhileInATrip` | Room code sheet with another trip's code while the account is in a trip | R |
 /// | `glassButtons` | Every button shape in Apple's glass, on a map and on flat backdrops | all |
 /// | `syncCheck` | Sync Check: create, join and hand over a trip through real iCloud, to test sync between phones | N |
@@ -103,6 +104,7 @@ enum DebugScreen: String, CaseIterable {
     case tripRoomTakenOver
     case tripMapTakenOver
     case homeFromAnotherPhone
+    case homeLastTripEnded
     case joinWhileInATrip
     case glassButtons
     case syncCheck
@@ -152,7 +154,8 @@ enum DebugScreen: String, CaseIterable {
             SimulatedStartPointScreen()
         case .glassButtons:
             GlassButtonPrototypeScreen()
-        case .tripRoomTakenOver, .tripMapTakenOver, .homeFromAnotherPhone, .joinWhileInATrip, .syncCheck:
+        case .tripRoomTakenOver, .tripMapTakenOver, .homeFromAnotherPhone, .homeLastTripEnded, .joinWhileInATrip,
+             .syncCheck:
             MakeAccountScreen()
         }
     }
@@ -164,6 +167,7 @@ enum DebugScreen: String, CaseIterable {
         case .tripRoomTakenOver: SimulatedTakenOverRoomScreen()
         case .tripMapTakenOver: SimulatedTakenOverMapScreen()
         case .homeFromAnotherPhone: SimulatedHomeFromAnotherPhoneScreen()
+        case .homeLastTripEnded: SimulatedHomeEndedNoticeScreen()
         case .joinWhileInATrip: SimulatedJoinWhileInATripScreen()
         default: SyncCheckView()
         }

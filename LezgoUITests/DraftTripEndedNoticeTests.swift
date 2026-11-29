@@ -36,4 +36,25 @@ final class DraftTripEndedNoticeTests: XCTestCase {
         XCTAssertFalse(app.buttons["Continue Trip"].exists, "Answering the notice must remove the draft card")
         XCTAssertFalse(app.staticTexts["YOU HAVE A TRIP IN PROGRESS"].exists)
     }
+
+    /// Refresh removes the Draft Trip card when iCloud reports no live trip, so the same copy must be shown on Home
+    /// instead (review finding r3-1).
+    @MainActor
+    func testHomeShowsEndedNoticeWhenRefreshFindsNoLiveTrip() throws {
+        app.launchArguments = ["-DebugScreen", "homeLastTripEnded"]
+        app.launch()
+
+        let dialog = app.Dialog("Your last trip has ended.")
+        XCTAssertTrue(dialog.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Lead a trip"].exists, "The notice must be over Home")
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Home trip ended notice"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        dialog.buttons["OK"].tap()
+
+        XCTAssertFalse(app.dialog.waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Lead a trip"].waitForExistence(timeout: 5))
+    }
 }

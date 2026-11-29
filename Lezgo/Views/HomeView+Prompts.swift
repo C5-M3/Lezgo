@@ -38,6 +38,53 @@ extension HomeView {
                     confirmTitle: .homeContinueHere,
                     onConfirm: onConfirmContinue
                 )
+                .confirmDialog(
+                    isPresented: Binding(
+                        get: { viewModel.lastTripEndedNotice != nil },
+                        set: { if $0 == false { viewModel.DismissLastTripEndedNotice() } }
+                    ),
+                    title: Text(verbatim: viewModel.lastTripEndedNotice ?? ""),
+                    cancelTitle: nil,
+                    confirmTitle: .tripRoomOK,
+                    onConfirm: viewModel.DismissLastTripEndedNotice
+                )
         }
     }
 }
+
+#if DEBUG
+#Preview("Last trip ended") {
+    Color.black
+        .modifier(
+            HomeView.Prompts(
+                viewModel: {
+                    let viewModel = HomeViewModel(
+                        mapService: MapService(),
+                        searchService: LocationSearchService()
+                    )
+                    viewModel.lastTripEndedNotice = "Your last trip has ended."
+                    return viewModel
+                }(),
+                onConfirmContinue: {}
+            )
+        )
+}
+
+#Preview("Last trip ended, Accessibility XXXL") {
+    Color.black
+        .modifier(
+            HomeView.Prompts(
+                viewModel: {
+                    let viewModel = HomeViewModel(
+                        mapService: MapService(),
+                        searchService: LocationSearchService()
+                    )
+                    viewModel.lastTripEndedNotice = "Your last trip has ended."
+                    return viewModel
+                }(),
+                onConfirmContinue: {}
+            )
+        )
+        .dynamicTypeSize(.accessibility5)
+}
+#endif

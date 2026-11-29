@@ -178,9 +178,10 @@ final class DraftTripViewModel {
         do {
             let state = try await tripService.FetchTrip(tripID: summary.tripID)
             if state.trip.status == .ended || state.trip.status == .cancelled {
+                let endedAsLeader = WasLeaderWhenTripEnded(state)
                 storage.ClearActiveTrip()
-                AnnounceEndedToLeader()
-                if !isLeader {
+                AnnounceEndedToLeader(wasLeader: endedAsLeader)
+                if !endedAsLeader {
                     wasCancelledByLeader = true
                 }
                 return false
@@ -188,9 +189,10 @@ final class DraftTripViewModel {
             Apply(state)
             return true
         } catch let error as TripServiceError where error == .notFound || error == .tripEnded {
+            // No state arrived with the error, so the saved leader flag is all there is to go on.
             storage.ClearActiveTrip()
-            AnnounceEndedToLeader()
-            if !isLeader {
+            AnnounceEndedToLeader(wasLeader: summary.isLeader)
+            if !summary.isLeader {
                 wasCancelledByLeader = true
             }
             return false
@@ -209,7 +211,7 @@ final class DraftTripViewModel {
                 // The first update can already be terminal. Decide from the card's starting state, not from an
                 // observer's timing, so a trip that ended on launch stays silent and a live end is announced (US-03).
                 guard startedOpen else { return }
-                if state.trip.leaderParticipantID == summary.myParticipantID {
+                if WasLeaderWhenTripEnded(state) {
                     wasEndedWhileListening = true
                 } else {
                     wasCancelledByLeader = true
@@ -220,10 +222,17 @@ final class DraftTripViewModel {
         }
     }
 
+    /// Who led when the trip became terminal. A handover inside one poll can leave the saved `isLeader` stale, so the
+    /// terminal state decides the notice both observers show; a catch without a state falls back to the saved flag.
+    private func WasLeaderWhenTripEnded(_ state: TripState?) -> Bool {
+        guard let state else { return summary.isLeader }
+        return state.trip.leaderParticipantID == summary.myParticipantID
+    }
+
     /// An end found by `CheckServerStatus` is live only for a leader whose card started open. The view reads the flag
     /// after this call, so the dialog shows instead of the card being removed on a fast terminal check.
-    private func AnnounceEndedToLeader() {
-        guard isLeader, startedOpen else { return }
+    private func AnnounceEndedToLeader(wasLeader: Bool) {
+        guard wasLeader, startedOpen else { return }
         wasEndedWhileListening = true
     }
 

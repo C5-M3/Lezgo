@@ -28,6 +28,11 @@ extension HomeViewModel {
         guard activeDraftTrip == before, activeTripSession == nil, activeMapSession == nil else { return }
         guard let session = found else {
             StopLeftoverLocationOnce()
+            // A saved trip of this account that is no longer live ended while the app was away. Home removes the
+            // Draft Trip card here, so raise the notice before the card (and its own dialog) goes (US-03).
+            if let before, before.accountID == account {
+                lastTripEndedNotice = String(localized: "Your last trip has ended.")
+            }
             ClearActiveDraftTrip()
             isDraftTripFromAnotherPhone = false
             return

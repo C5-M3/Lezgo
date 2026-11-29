@@ -2,7 +2,7 @@
 //  DraftTripViewModelEndedTests.swift
 //  LezgoTests
 //
-//  Created by Rizal Pratama on 27/10/26.
+//  Created by Oky Faishal on 29/11/26.
 //
 
 import Testing
@@ -132,6 +132,25 @@ extension DraftTripViewModelTests {
         let session = TripSession(myParticipantID: SampleTrip.agusID, state: state)
         let summary = ActiveTripSummary.From(session: session)
         let service = SampleTrip.Service(status: .cancelled, me: SampleTrip.agusID)
+        let storage = FakeActiveTripStorage(initial: summary)
+        let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
+
+        let isOpen = await viewModel.CheckServerStatus()
+
+        #expect(isOpen == false)
+        #expect(viewModel.wasEndedWhileListening == true)
+        #expect(viewModel.wasCancelledByLeader == false)
+        #expect(storage.storedSummary == nil)
+    }
+
+    /// The catch path has no state to read; it must still announce the end for a leader whose card started open
+    /// (review finding r3-3).
+    @Test("CheckServerStatus shows the ended dialog when the trip is not found in iCloud")
+    func CheckServerStatusNotifiesLeaderWhenTripIsNotFound() async {
+        let state = SampleTrip.State()
+        let session = TripSession(myParticipantID: SampleTrip.agusID, state: state)
+        let summary = ActiveTripSummary.From(session: session)
+        let service = MockTripService(states: [])
         let storage = FakeActiveTripStorage(initial: summary)
         let viewModel = DraftTripViewModel(summary: summary, tripService: service, storage: storage)
 
