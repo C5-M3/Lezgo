@@ -41,13 +41,13 @@ struct JoinTripIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        SiriLog.Note("Join a trip: heard \(code)")
+        SiriLog.Note(.joinHeard)
         guard let roomCode = SpokenRoomCode.Parse(code) else {
-            SiriLog.Note("Join a trip: not a 6-digit code, asking again")
+            SiriLog.Note(.joinInvalid)
             throw $code.needsValueError(IntentDialog(stringLiteral: String(localized: .siriRoomCodeInvalid)))
         }
         guard SiriTripMap.HasTripOnThisPhone() == false else {
-            SiriLog.Note("Join a trip: refused, a trip is already on this phone")
+            SiriLog.Note(.joinRefused)
             throw SiriRefusal.alreadyInTrip
         }
         switch await Self.Join(roomCode: roomCode, tripService: LezgoApp.tripService) {
@@ -55,7 +55,7 @@ struct JoinTripIntent: AppIntent {
             SiriLog.Note("Join a trip: failed with \(message)")
             throw SiriRefusal.saying(message)
         case .joined(let session):
-            SiriLog.Note("Join a trip: joined \(roomCode), handing over to Home")
+            SiriLog.Note(.joinSucceeded)
             SiriHandoff.shared.Joined(session)
             await Self.OpenApp(from: self)
             return .result(dialog: IntentDialog(stringLiteral: String(localized: .siriJoinedRoom(roomCode))))
@@ -67,7 +67,7 @@ struct JoinTripIntent: AppIntent {
     @MainActor
     static func OpenApp(from intent: some AppIntent) async {
         guard intent.systemContext.currentMode.canContinueInForeground else {
-            SiriLog.Note("Siri: cannot open Lezgo now, Home takes over when it opens")
+            SiriLog.Note(.openBlocked)
             return
         }
         do {
