@@ -167,6 +167,7 @@ final class InMemoryTripService: TripService {
         #endif
         try ThrowSimulatedFailure()
         guard let state = store.trips[tripID] else { throw TripServiceError.notFound }
+        guard state.trip.leaderParticipantID == leaderID else { throw TripServiceError.notAllowed }
         // Ending twice is harmless: a second phone may still show the button for a moment.
         guard state.trip.status.isOpen else { return }
         try Change(tripID: tripID, by: leaderID) { state in

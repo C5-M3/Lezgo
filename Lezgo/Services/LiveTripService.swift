@@ -163,9 +163,9 @@ final class LiveTripService: TripService {
         try await Run {
             let record = try await database.Fetch(TripRecordMapper.RecordID(tripID))
             let trip = try TripRecordMapper.MakeTrip(from: record)
+            guard trip.leaderParticipantID == leaderID else { throw TripServiceError.notAllowed }
             // Ending twice is harmless: a second phone may still show the button for a moment.
             guard trip.status.isOpen else { return }
-            guard trip.leaderParticipantID == leaderID else { throw TripServiceError.notAllowed }
             // Only these two fields belong to ending a trip. Writing the whole fetched record would put an older
             // `routeVersion` back if a route change won the race, losing the recap route (#383).
             let endRecord = CKRecord(
