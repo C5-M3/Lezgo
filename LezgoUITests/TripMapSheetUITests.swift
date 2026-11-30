@@ -35,7 +35,7 @@ final class TripMapSheetUITests: XCTestCase {
 
     /// MapKit's Apple Maps attribution must sit immediately above the bottom sheet at every sheet height (#473).
     @MainActor
-    func testAttributionSitsAboveTheBottomSheetAtEveryHeight() throws {
+    func testAttributionSitsAboveTheBottomSheetAtEveryHeight() {
         app = XCUIApplication()
         app.launchArguments = ["-DebugScreen", "tripMapLeader"]
         app.launch()
@@ -50,12 +50,21 @@ final class TripMapSheetUITests: XCTestCase {
         )
         Attach(named: "Attribution above the collapsed sheet")
 
-        app.buttons["Show trip actions"].tap()
+        let showActions = app.buttons["Show trip actions"]
+        XCTAssertTrue(showActions.waitForExistence(timeout: 10), "The collapsed sheet has no grabber")
+        showActions.tap()
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
         XCTAssertLessThanOrEqual(
             abs(inset.frame.minY - sheet.frame.minY), 2, "Attribution overlaps the expanded sheet"
         )
         Attach(named: "Attribution above the expanded sheet")
+
+        app.buttons["Hide trip actions"].tap()
+        XCTAssertTrue(app.buttons["Show trip actions"].waitForExistence(timeout: 10), "The sheet did not collapse")
+        XCTAssertLessThanOrEqual(
+            abs(inset.frame.minY - sheet.frame.minY), 2, "Attribution overlaps the sheet after collapsing"
+        )
+        Attach(named: "Attribution above the sheet after collapsing")
     }
 
     private func Attach(named name: String) {

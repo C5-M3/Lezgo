@@ -34,11 +34,11 @@ struct TripMapView: View {
     @State private var isMapVisible: Bool
     /// The map starts a little zoomed in behind the animation and settles as the camera goes through the O.
     @State private var mapScale: Double
-    /// Global map bottom and sheet top; `nil` until measured, so the first frame keeps the old 140 inset.
+    /// Global map bottom and sheet top; until both are measured the fallback keeps the old 140 inset.
     @State private var mapBottom: CGFloat = 0
     @State private var sheetTop: CGFloat?
     private var bottomInset: CGFloat {
-        sheetTop.map { AttributionInset.Make(mapBottom: mapBottom, sheetTop: $0, gap: AttributionInset.gap) } ?? 140
+        AttributionInset.Inset(mapBottom: mapBottom, sheetTop: sheetTop, gap: AttributionInset.gap)
     }
     /// Returns to Home once the map closes; `nil` dismisses the map.
     private let onClose: (() -> Void)?
@@ -134,11 +134,11 @@ struct TripMapView: View {
         // VoiceOver closes it with its Close button or the escape gesture instead.
         // swiftlint:disable:next accessibility_trait_for_button
         MapLayer(viewModel: viewModel, showsCars: isTripScreenRevealed, compassHeading: mapHeading)
-            // Keeps MapKit's logo and Legal link above the card, and the compass below the turn card.
             .safeAreaPadding(.top, 140)
+            // Spacing supplies the 12 pt gap, the spacer height the overlap, so the spacer top meets the sheet top.
             .safeAreaInset(edge: .bottom, spacing: AttributionInset.gap) {
                 Color.clear.frame(height: bottomInset - AttributionInset.gap).allowsHitTesting(false)
-                    .accessibilityElement().accessibilityIdentifier("TripMapAttributionInset")
+                    .accessibilityHidden(true).accessibilityIdentifier("TripMapAttributionInset")
             }
             .scaleEffect(mapScale)
             .opacity(isMapVisible ? 1 : 0)
