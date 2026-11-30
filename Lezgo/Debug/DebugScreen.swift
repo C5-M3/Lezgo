@@ -41,6 +41,8 @@ import SwiftUI
 /// | --- | --- | --- |
 /// | `draftTrip` | Draft Road Trip screen for a member | R |
 /// | `draftTripLeader` | Draft Road Trip screen for the leader | R |
+/// | `setRoute` | Set Route with no stops, opening the destination search | F |
+/// | `setRouteWithStop` | Set Route with a stop saved, so the Add Stop row is shown | F |
 /// | `tripRoomLeader` | Trip Room lobby on the leader's phone (Agus) | O |
 /// | `tripRoomMember` | Trip Room lobby on a member's phone (Budi) | O |
 /// | `tripRoomMemberLeaderEndsTrip` | Member's Trip Room (Budi) where the leader exits after 1 second | O |
@@ -83,6 +85,8 @@ import SwiftUI
 enum DebugScreen: String, CaseIterable {
     case draftTrip
     case draftTripLeader
+    case setRoute
+    case setRouteWithStop
     case tripRoomLeader
     case tripRoomMember
     case tripRoomMemberLeaderEndsTrip
@@ -132,35 +136,61 @@ enum DebugScreen: String, CaseIterable {
             DraftTripView.Simulated(isLeader: false)
         case .draftTripLeader:
             DraftTripView.Simulated(isLeader: true)
+        case .setRoute, .setRouteWithStop:
+            MakeSetRouteScreen()
         case .tripRoomLeader, .tripRoomMember, .tripRoomMemberLeaderEndsTrip, .tripRoomLeaderOffline:
             MakeTripRoomScreen()
         case .tripMapLeader, .tripMapArrivedLeader, .tripMapArrivedLeaderAlone, .tripMapArrivalCardGone:
-            SimulatedTripMapScreen(
-                myParticipantID: SampleTrip.agusID,
-                startSecond: self == .tripMapLeader ? 0 : 2_000,
-                isAlone: self == .tripMapArrivedLeaderAlone,
-                arrivalCardDisappears: self == .tripMapArrivalCardGone
-            )
+            MakeLeaderMapScreen()
         case .tripMapMember, .tripMapMemberLeaderOffline, .tripMapMemberNewRoute, .tripMapMemberRouteUpdated:
-            SimulatedTripMapScreen(
-                myParticipantID: SampleTrip.budiID,
-                agusIsOffline: self == .tripMapMemberLeaderOffline,
-                agusChangesRoute: self == .tripMapMemberNewRoute ? .sameStops
-                    : self == .tripMapMemberRouteUpdated ? .newDestination : nil
-            )
+            MakeMemberMapScreen()
         case .tripMapMemberOffRoute, .tripMapLeaderSeesMemberOffRoute, .tripMapLeaderSeesStoppedCar,
              .tripMapMemberParkedNearDestination, .tripMapLeaderCarPlay, .tripMapMemberCarPlay:
             MakeBudiScreen()
-        case .tripMapArrivals:
-            SimulatedArrivalsScreen(totalCount: 7)
-        case .tripMapStartPoint:
-            SimulatedStartPointScreen()
+        case .tripMapArrivals, .tripMapStartPoint:
+            MakeArrivalOrStartScreen()
         case .glassButtons:
             GlassButtonPrototypeScreen()
         case .tripRoomTakenOver, .tripMapTakenOver, .homeFromAnotherPhone, .homeLastTripEnded, .joinWhileInATrip,
              .syncCheck:
             MakeAccountScreen()
         }
+    }
+
+    /// The Set Route planner: either empty (opening the destination search) or with a stop already planned, which
+    /// leaves no active selection and shows the Add Stop row. Used by the Set Route UI tests.
+    private func MakeSetRouteScreen() -> SetRouteView {
+        if self == .setRouteWithStop {
+            return SetRouteView(viewModel: MapViewModel(startingWaypoints: SampleTrip.plan.waypoints))
+        }
+        return SetRouteView()
+    }
+
+    private func MakeLeaderMapScreen() -> SimulatedTripMapScreen {
+        SimulatedTripMapScreen(
+            myParticipantID: SampleTrip.agusID,
+            startSecond: self == .tripMapLeader ? 0 : 2_000,
+            isAlone: self == .tripMapArrivedLeaderAlone,
+            arrivalCardDisappears: self == .tripMapArrivalCardGone
+        )
+    }
+
+    @ViewBuilder
+    private func MakeArrivalOrStartScreen() -> some View {
+        if self == .tripMapArrivals {
+            SimulatedArrivalsScreen(totalCount: 7)
+        } else {
+            SimulatedStartPointScreen()
+        }
+    }
+
+    private func MakeMemberMapScreen() -> SimulatedTripMapScreen {
+        SimulatedTripMapScreen(
+            myParticipantID: SampleTrip.budiID,
+            agusIsOffline: self == .tripMapMemberLeaderOffline,
+            agusChangesRoute: self == .tripMapMemberNewRoute ? .sameStops
+                : self == .tripMapMemberRouteUpdated ? .newDestination : nil
+        )
     }
 
     /// The screens about one iCloud account on two phones (ADR 0031), and the real-iCloud sync check.
