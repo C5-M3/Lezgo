@@ -52,10 +52,11 @@ Report() {
   if [[ "$level" == "error" ]]; then errorCount=$((errorCount + 1)); else warningCount=$((warningCount + 1)); fi
 }
 
-# Lists files under the root, skipping git internals and build output.
+# Lists files under the root, skipping git internals, build output and ignored local worktrees.
+# Worktrees are git-ignored and hold compiled build output that would flood the scan.
 ListFiles() {
   find "$rootDir" \
-    \( -name .git -o -name DerivedData -o -name build -o -name .build \) -prune -o \
+    \( -name .git -o -name DerivedData -o -name build -o -name .build -o -path "$rootDir/.claude/worktrees" \) -prune -o \
     "$@" -print0
 }
 
