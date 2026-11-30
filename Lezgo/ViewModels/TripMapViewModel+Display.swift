@@ -14,11 +14,9 @@ extension TripMapViewModel {
     var followDistance: Double { camera.followDistance }
 
     /// Which way this phone's car faces, in degrees clockwise from north: its GPS course while driving, or the
-    /// direction of the road ahead while standing still, never the phone's magnetic compass.
+    /// direction of the road ahead when the phone has no course, never the compass or a stale shared course.
     var myHeading: Double {
-        if let course = myReading?.course ?? state?.participants.first(where: { $0.id == myParticipantID })?.course {
-            return course
-        }
+        if let course = myReading?.course { return course }
         let path = routeAhead
         guard let start = path.first, let next = path.dropFirst().first(where: { $0 != start }) else { return 0 }
         return (PathTurns.Bearing(from: start, to: next) + 360).truncatingRemainder(dividingBy: 360)
