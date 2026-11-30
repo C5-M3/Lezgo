@@ -148,4 +148,17 @@ struct TripActivityUpdaterTests {
         updater.Apply(nil)
         #expect(activity.calls == [.endLeftovers, .start(title: "To Puncak", stage: .driving)])
     }
+
+    @Test func EnablingLiveActivitiesMidTripShowsTheActivity() {
+        activity.canStart = false
+        let updater = MakeUpdater()
+        updater.Apply(Snapshot(State()))
+
+        activity.canStart = true
+        clock.now += 1
+        updater.Apply(Snapshot(State()))
+
+        let expected = MockTripLiveActivity.Call.start(title: "To Puncak", stage: .driving)
+        #expect(activity.calls == [.endLeftovers, expected, expected])
+    }
 }
