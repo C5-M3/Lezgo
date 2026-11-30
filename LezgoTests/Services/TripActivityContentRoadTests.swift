@@ -80,6 +80,18 @@ struct TripActivityContentRoadTests {
         #expect(state.robots.contains { $0.id == Fixtures.agusID })
     }
 
+    @Test func YellowLineCountsCarsNotShownOnTheRoad() {
+        let others = (0..<9).map {
+            Sample.Pin(UUID(), "Car \($0)", at: Sample.quarterWay, color: .green)
+        }
+        let ahead = Sample.Pin(UUID(), "Ahead", at: Fixtures.destination.coordinate, color: .green)
+        let state = TripActivityContent.State(Sample.Input(cars: others + [ahead, Sample.budi]))
+
+        #expect(state.robots.contains { $0.id == ahead.id } == false)
+        #expect((state.robots.map(\.progress).max() ?? 0) < 0.99)
+        #expect(state.reached >= 0.99)
+    }
+
     @Test func StateFitsActivityKitsSizeLimit() throws {
         let cars = (0..<20).map {
             Sample.Pin(UUID(), String(repeating: "Bartholomew \($0) ", count: 4), at: Sample.quarterWay, color: .green)
