@@ -147,10 +147,7 @@ extension CarPlayTripMapTemplate {
 extension CarPlayTripMapTemplate {
     func UpdateGuidance() {
         let guidance = viewModel.guidance
-        guard guidance != .off, guidance != .cancelledByCarPlay else {
-            EndGuidance()
-            return
-        }
+        guard guidance != .off, guidance != .cancelledByCarPlay else { EndGuidance(); return }
         if navigationSession != nil, guidedDestination != viewModel.destinationCoordinate {
             EndGuidance()
         }
@@ -160,7 +157,7 @@ extension CarPlayTripMapTemplate {
             Pause(session, for: .rerouting)
             shownManeuver = nil
         case .turn(let maneuver):
-            pausedFor = nil
+            Resume(session)
             ShowManeuver(maneuver, in: session)
         case .loading:
             // A turn already on the panel stays until the next one is known.
@@ -177,6 +174,17 @@ extension CarPlayTripMapTemplate {
         session.pauseTrip(for: reason, description: nil)
     }
 
+    /// A turn after a pause: CarPlay keeps showing "Loading" until the session is resumed (issue #404).
+    private func Resume(_ session: any CarPlayNavigationSession) {
+        guard pausedFor != nil else { return }
+        pausedFor = nil
+        let estimate = CPTravelEstimates(distanceRemaining: Measurement(value: 0, unit: .meters), timeRemaining: 0)
+        let route = CPRouteInformation(maneuvers: [], laneGuidances: [], currentManeuvers: [],
+                                       currentLaneGuidance: CPLaneGuidance(),
+                                       trip: estimate, maneuverTravelEstimates: estimate)
+        session.resumeTrip(updatedRouteInformation: route)
+    }
+
     private func StartGuidance() -> any CarPlayNavigationSession {
         let coordinate = viewModel.destinationCoordinate
         // Without a destination stop yet, the trip still needs an end; CarPlay only shows its name then.
@@ -184,11 +192,8 @@ extension CarPlayTripMapTemplate {
             MKMapItem(location: CLLocation(latitude: $0.latitude, longitude: $0.longitude), address: nil)
         } ?? MKMapItem.forCurrentLocation()
         destination.name = viewModel.destinationName
-        let routeChoice = CPRouteChoice(
-            summaryVariants: [viewModel.destinationName ?? ""],
-            additionalInformationVariants: [],
-            selectionSummaryVariants: []
-        )
+        let routeChoice = CPRouteChoice(summaryVariants: [viewModel.destinationName ?? ""],
+                                        additionalInformationVariants: [], selectionSummaryVariants: [])
         let trip = CPTrip(origin: MKMapItem.forCurrentLocation(), destination: destination, routeChoices: [routeChoice])
         let session = sessionFactory?(trip) ?? mapTemplate.startNavigationSession(for: trip)
         navigationTrip = trip
@@ -227,12 +232,8 @@ extension CarPlayTripMapTemplate {
     /// The car has arrived, or the trip is gone: the guidance panel closes.
     private func EndGuidance() {
         guard let navigationSession else { return }
-        if viewModel.screen == .arrived {
-            navigationSession.finishTrip()
-            ForgetGuidance()
-        } else {
-            CancelGuidanceSession()
-        }
+        guard viewModel.screen != .arrived else { navigationSession.finishTrip(); ForgetGuidance(); return }
+        CancelGuidanceSession()
     }
 
     /// Ends the system's session without a finish, for the endings that are not an arrival: the trip is gone, or the
@@ -274,10 +275,8 @@ extension CarPlayTripMapTemplate {
         let arrow = UIImage(resource: direction.image)
             .withTintColor(UIColor(resource: .brandYellow), renderingMode: .alwaysOriginal)
         guard arrow.size.height > 0 else { return nil }
-        let size = CGSize(
-            width: (arrow.size.width * maneuverSymbolHeight / arrow.size.height).rounded(),
-            height: maneuverSymbolHeight
-        )
+        let size = CGSize(width: (arrow.size.width * maneuverSymbolHeight / arrow.size.height).rounded(),
+                          height: maneuverSymbolHeight)
         let format = UIGraphicsImageRendererFormat()
         format.scale = max(scale, 2)
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
