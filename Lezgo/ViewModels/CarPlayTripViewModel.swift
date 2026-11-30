@@ -25,6 +25,8 @@ final class CarPlayTripViewModel {
     private var carsShownFor: ObjectIdentifier?
     /// The closed trip map whose message the driver closed on CarPlay.
     private var closeMessageDismissedFor: ObjectIdentifier?
+    /// The arrival card the driver closed, until a different card arrives or the trip changes.
+    private var dismissedArrival: (tripMap: ObjectIdentifier, arrival: Arrival)?
 
     init(activeTripMap: ActiveTripMap) {
         self.activeTripMap = activeTripMap
@@ -168,6 +170,18 @@ final class CarPlayTripViewModel {
             subtitle: card.Subtitle(isLeader: tripMap.isLeader).map { String(localized: $0) },
             count: progress.isAlone ? nil : "\(progress.arrivedCount)/\(progress.totalCount)"
         )
+    }
+
+    /// `true` while the arrival card on screen is the one the driver closed on CarPlay.
+    var isCurrentArrivalDismissed: Bool {
+        guard let tripMap, let arrival else { return false }
+        return dismissedArrival?.tripMap == ObjectIdentifier(tripMap) && dismissedArrival?.arrival == arrival
+    }
+
+    /// Remembers the arrival card as closed, until a different card or trip comes along.
+    func DismissCurrentArrival() {
+        guard let arrival else { return }
+        dismissedArrival = tripMap.map { (ObjectIdentifier($0), arrival) }
     }
 
     /// The cars on the map, leader first, for the Cars panel.
