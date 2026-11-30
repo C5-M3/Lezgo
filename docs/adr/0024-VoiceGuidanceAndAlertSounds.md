@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-09
-- Deciders: N (Vallykrie), to be agreed by R, F and O
+- Deciders: N (Vallykrie), approved by O in issue #419 (2026-11-29)
 
 ## Context
 
