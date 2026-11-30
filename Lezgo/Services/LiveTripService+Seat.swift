@@ -85,8 +85,9 @@ extension LiveTripService {
     /// - Parameter records: the records this call's caller just saved for the trip. They are deleted only when a
     ///   live seat proves they are not another phone's car. With no live seat, or a failed seat check, that proof is
     ///   missing, so they are left in place rather than risk deleting a car another phone is about to claim.
-    /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip, a translated CloudKit error when
-    ///   every cleanup delete fails, or the claim error that triggered cleanup otherwise.
+    /// - Throws: `.alreadyInTrip` when the account's live seat is for another trip, `.seatConflict` when every seat
+    ///   save conflicted, a translated CloudKit error when every cleanup delete fails, or the claim error that
+    ///   triggered cleanup otherwise.
     func ClaimSeat(tripID: UUID, participantID: UUID, undoingWith records: [CKRecord] = []) async throws {
         do {
             try await TakeSeat(TripSeat(tripID: tripID, participantID: participantID, sessionID: UUID()))
@@ -173,7 +174,8 @@ extension LiveTripService {
                 guard TripServiceError(cloudKitError: error) == .conflict else { throw error }
             }
         }
-        throw TripServiceError.conflict
+        // A lost seat race is different from a duplicated room code: retrying the code can still work (r2-1).
+        throw TripServiceError.seatConflict
     }
 
     private static let seatClaimAttempts = 3

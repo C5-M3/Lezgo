@@ -171,6 +171,53 @@ struct JoinTripViewModelTest {
         #expect(viewModel.joinedSession == nil)
     }
 
+    @Test("A duplicate room code explains the code is shared instead of asking for a retry (r1-3)")
+    func duplicateRoomCodeUsesTheContextualCopy() async throws {
+        let store = InMemoryTripStore()
+        let leader = InMemoryTripService(
+            store: store, userRecordID: "_agus0001", clock: { TripFixtures.now }, makeRoomCode: { "111111" }
+        )
+        let created = try await leader.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let original = created.state.trip
+        var duplicate = created.state
+        duplicate.trip = Trip(
+            id: UUID(),
+            roomCode: original.roomCode,
+            status: original.status,
+            leaderParticipantID: original.leaderParticipantID,
+            currentWaypointIndex: original.currentWaypointIndex,
+            routeVersion: original.routeVersion,
+            createdAt: original.createdAt,
+            startedAt: original.startedAt,
+            endedAt: original.endedAt
+        )
+        store.Save(duplicate)
+        let joiner = InMemoryTripService(store: store, userRecordID: "_budi7F3A", clock: { TripFixtures.now })
+        let viewModel = JoinTripViewModel(roomCode: "111111", tripService: joiner)
+
+        let success = await viewModel.submitCode()
+
+        #expect(success == false)
+        #expect(viewModel.errorMessage == String(localized: .tripServiceErrorDuplicateCode))
+        #expect(viewModel.joinedSession == nil)
+    }
+
+    /// r2-1: a lost seat race is not a duplicated code. The code is fine and a retry may work, so Siri and the join
+    /// dialog must not tell the driver to ask for a new one.
+    @Test("A seat race uses the generic retry copy instead of the duplicate-code copy")
+    func seatConflictUsesTheGenericCopy() async {
+        let service = InMemoryTripService(store: InMemoryTripStore(), userRecordID: "_budi7F3A")
+        service.simulatedFailure = .seatConflict
+        let viewModel = JoinTripViewModel(roomCode: "123456", tripService: service)
+
+        let success = await viewModel.submitCode()
+
+        #expect(success == false)
+        #expect(viewModel.errorMessage == String(localized: .tripServiceErrorConflict))
+        #expect(viewModel.errorMessage != String(localized: .tripServiceErrorDuplicateCode))
+        #expect(viewModel.joinedSession == nil)
+    }
+
     @Test("Submit code with valid code in lobby should succeed and prepare session for Trip Room")
     func submitValidCodeInLobby() async {
         let service = SampleTrip.Service(status: .lobby)

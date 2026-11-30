@@ -16,7 +16,7 @@ import OSLog
 final class LiveTripService: TripService {
     let database: any CloudDatabase
     let reader: TripRecordReader
-    private let clock: () -> Date
+    let clock: () -> Date
     let pollInterval: Duration
     private let makeRoomCode: () -> String
     private let logger = Logger(subsystem: "com.nathansudiara.Lezgo", category: "LiveTripService")
@@ -44,51 +44,6 @@ final class LiveTripService: TripService {
 
     // MARK: Create, join and read
 
-    func CreateTrip(plan: TripPlan, profile: ParticipantProfile?) async throws -> TripSession {
-        try await Run {
-            guard plan.isValid else { throw TripServiceError.notAllowed }
-            // Looking first refuses the usual case without writing anything; the claim below settles a race.
-            guard try await LiveSeat() == nil else { throw TripServiceError.alreadyInTrip }
-            let tripID = UUID()
-            let leader = Participant.Joining(
-                tripID: tripID,
-                userRecordID: try await UserRecordName(),
-                profile: profile,
-                isLeader: true,
-                at: clock()
-            )
-            let trip = Trip(
-                id: tripID,
-                roomCode: try await UnusedRoomCode(),
-                status: .lobby,
-                leaderParticipantID: leader.id,
-                currentWaypointIndex: 0,
-                routeVersion: 1,
-                createdAt: clock(),
-                startedAt: nil,
-                endedAt: nil
-            )
-            let waypoints = plan.MakeWaypoints(tripID: tripID)
-            let route = Route(id: UUID(), tripID: tripID, version: 1, polyline: plan.polyline)
-            let records = [TripRecordMapper.MakeRecord(trip)]
-                + waypoints.map { TripRecordMapper.MakeRecord($0) }
-                + [TripRecordMapper.MakeRecord(leader), TripRecordMapper.MakeRecord(route)]
-            try await database.Save(records, savePolicy: .allKeys)
-            do {
-                try await ClaimSeat(tripID: tripID, participantID: leader.id, undoingWith: records)
-            } catch {
-                // The live seat decides whether the failed claim still committed the trip (review r3-3).
-                if let session = try await ResolveFailedCreateClaim(
-                    error, tripID: tripID, participantID: leader.id, records: records,
-                    state: TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)
-                ) { return session }
-                throw error
-            }
-            let state = TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)
-            return TripSession(myParticipantID: leader.id, state: state)
-        }
-    }
-
     func JoinTrip(roomCode: String, profile: ParticipantProfile?) async throws -> TripSession {
         try await Run {
             let me = try await UserRecordName()
@@ -96,7 +51,11 @@ final class LiveTripService: TripService {
                 .Query(recordType: TripRecordMapper.tripType, matching: ["roomCode": roomCode])
                 .compactMap { try? TripRecordMapper.MakeTrip(from: $0) }
             guard trips.isEmpty == false else { throw TripServiceError.notFound }
-            guard let trip = trips.first(where: { $0.status.isOpen }) else { throw TripServiceError.tripEnded }
+            let open = trips.filter { $0.status.isOpen }
+            guard open.isEmpty == false else { throw TripServiceError.tripEnded }
+            // Without a unique rule on `roomCode`, picking one of several open trips joins an arbitrary group (#391).
+            guard open.count == 1 else { throw TripServiceError.conflict }
+            let trip = open[0]
 
             let seat = try await LiveSeat()
             if let seat, seat.tripID != trip.id { throw TripServiceError.alreadyInTrip }
@@ -305,7 +264,7 @@ final class LiveTripService: TripService {
     }
 
     /// A room code that no open trip uses. Ended trips may keep theirs: joining picks the open trip.
-    private func UnusedRoomCode() async throws -> String {
+    func UnusedRoomCode() async throws -> String {
         for _ in 0..<20 {
             let candidate = makeRoomCode()
             if try await reader.IsRoomCodeInUse(candidate) == false { return candidate }

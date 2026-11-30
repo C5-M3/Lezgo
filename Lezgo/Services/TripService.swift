@@ -20,7 +20,11 @@ protocol TripService {
     // MARK: Create, join and read
 
     /// Creates a trip in `LOBBY` with a new 6-digit room code, the plan as route version 1, and the caller as leader.
-    /// - Throws: `.alreadyInTrip` when this iCloud account is in another open trip (ADR 0031).
+    /// - Throws: `.alreadyInTrip` when this iCloud account is in another open trip (ADR 0031), `.conflict` when
+    ///   every conditional save attempt lost, `.seatConflict` when another phone won the seat race, or a translated
+    ///   CloudKit error when a rollback delete never succeeded. The conditional save checks only this trip's own
+    ///   record ID, so a simultaneous create can still leave two open trips with the same code (r2-2, #391); see
+    ///   `CloudKit/TripSync.md`.
     /// - Parameter profile: the leader's name and car; `nil` uses "Member" plus the end of the iCloud user ID.
     func CreateTrip(plan: TripPlan, profile: ParticipantProfile?) async throws -> TripSession
 
@@ -29,8 +33,10 @@ protocol TripService {
     /// - Parameter profile: the member's name and car; `nil` uses "Member" plus the end of the iCloud user ID.
     /// Joining the trip this account is already in from another phone takes the account's place over: the other phone
     /// is told through `SeatTakenOver` (ADR 0031).
-    /// - Throws: `.notFound` for an unknown code, `.tripEnded` for an `ENDED` or `CANCELLED` trip, `.alreadyInTrip`
-    ///   when this account is in another open trip.
+    /// - Throws: `.notFound` for an unknown code, `.tripEnded` for an `ENDED` or `CANCELLED` trip, `.conflict` when
+    ///   more than one open trip uses this code, `.seatConflict` when another phone of this account won the seat
+    ///   race mid-join, `.alreadyInTrip` when this account is in another open trip. The two conflicts need different
+    ///   copy: a duplicate code will never work on retry, a seat race may (r2-1).
     func JoinTrip(roomCode: String, profile: ParticipantProfile?) async throws -> TripSession
 
     /// The open trip this iCloud account is in, with this account's participant, or `nil` when it is in none
@@ -41,7 +47,8 @@ protocol TripService {
     /// Takes this account's place in the trip back on this phone, for "Continue" on Draft Trip (ADR 0031). Unlike
     /// `JoinTrip` it never adds a car: a member who was removed is refused, so Continue cannot undo a removal.
     /// - Throws: `.notFound` when the trip or this participant is gone, `.tripEnded` for an `ENDED` or `CANCELLED`
-    ///   trip, `.alreadyInTrip` when this account's seat is for another trip.
+    ///   trip, `.alreadyInTrip` when this account's seat is for another trip, `.seatConflict` when every seat save
+    ///   lost its race.
     func ResumeTrip(tripID: UUID, participantID: UUID) async throws -> TripSession
 
     /// Returns when another phone of this account has taken this phone's place in the trip, and never returns while

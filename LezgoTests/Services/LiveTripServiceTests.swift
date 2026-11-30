@@ -114,7 +114,7 @@ struct LiveTripServiceTests {
         func Delete(_ recordIDs: [CKRecord.ID]) async throws { try await fake.Delete(recordIDs) }
     }
 
-    private func Phone(
+    func Phone(
         _ userRecordName: String?,
         makeRoomCode: @escaping () -> String = { "897654" }
     ) -> LiveTripService {

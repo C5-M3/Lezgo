@@ -87,7 +87,11 @@ final class InMemoryTripService: TripService {
         try ThrowSimulatedFailure()
         let matches = store.trips.values.filter { $0.trip.roomCode == roomCode }
         guard matches.isEmpty == false else { throw TripServiceError.notFound }
-        guard var state = matches.first(where: { $0.trip.status.isOpen }) else { throw TripServiceError.tripEnded }
+        let open = matches.filter { $0.trip.status.isOpen }
+        guard open.isEmpty == false else { throw TripServiceError.tripEnded }
+        // Match the live service: one code with two open trips has no safe group to pick (#391).
+        guard open.count == 1 else { throw TripServiceError.conflict }
+        var state = open[0]
 
         let seat = store.LiveSeat(forAccount: userRecordID)
         if let seat, seat.tripID != state.trip.id { throw TripServiceError.alreadyInTrip }
