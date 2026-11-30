@@ -77,6 +77,8 @@ struct TripRoomView: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .navigationBarBackButtonHidden(true)
+            .toolbarVisibility(.hidden, for: .navigationBar)
         }
         .task {
             if viewModel == nil {
@@ -100,8 +102,6 @@ struct TripRoomView: View {
                 onTripStarted()
             }
         }
-        .navigationBarBackButtonHidden(true)
-        .toolbarVisibility(.hidden, for: .navigationBar)
     }
 
     private var isTransitioning: Bool {
