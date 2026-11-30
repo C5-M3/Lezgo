@@ -241,7 +241,7 @@ struct TripServiceSeatTests {
         await #expect(throws: TripServiceError.notFound) {
             try await phones.second.ResumeTrip(tripID: tripID, participantID: joined.myParticipantID)
         }
-        #expect(try await phones.first.FetchTrip(tripID: tripID).participants.count == 2)
+        #expect(try await phones.second.MyTrip()?.myParticipantID == created.myParticipantID)
     }
 
     @Test(arguments: TripPhones.Kind.allCases)
