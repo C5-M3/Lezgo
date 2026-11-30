@@ -47,7 +47,7 @@ final class TripRoomExitUITests: TripRoomUITestCase {
 
         let leave = app.buttons["End Trip"]
         XCTAssertTrue(leave.waitForExistence(timeout: 10))
-        let statusBar = app.statusBars.firstMatch
+        let statusBar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
         XCTAssertTrue(statusBar.waitForExistence(timeout: 3))
 
         let statusBarBottom = statusBar.frame.maxY
