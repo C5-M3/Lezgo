@@ -78,6 +78,20 @@ struct CarPlayTripMapTemplateTests {
         #expect(NavigationSessionSpy.cancelCalls == 1)
     }
 
+    /// The first turn clears the "Loading" pause on the car screen: without a resume the car keeps showing the pause
+    /// card even though the phone has guidance (issue #404, CAR-01). A later update must not resume it again.
+    @Test func FirstTurnResumesThePausedTrip() async throws {
+        let viewModel = await Fixtures.CarPlay(mirroring: Fixtures.TripMap(states: [Fixtures.State()]))
+        let session = MockCarPlayNavigationSession()
+        let template = CarPlayTripMapTemplate(viewModel: viewModel, interfaceController: nil) { _ in session }
+
+        template.UpdateGuidance()
+
+        #expect(session.calls == [.pause(.loading), .resume])
+        template.UpdateGuidance()
+        #expect(session.calls.filter { $0 == .resume }.count == 1)
+    }
+
     /// The car on the way, with a guidance session already started by the template.
     private struct Started {
         let viewModel: CarPlayTripViewModel
