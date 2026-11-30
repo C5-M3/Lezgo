@@ -44,6 +44,10 @@ final class MockTripService: TripService {
     var nextAlertFailure: TripServiceError?
     /// When set, the next `AdvanceCheckpoint` throws it once.
     var nextAdvanceFailure: TripServiceError?
+    /// Runs while `AdvanceCheckpoint` is on its way, before the move is recorded.
+    var whileAdvancingCheckpoint: (() async -> Void)?
+    /// Runs while `SetWayBack` is on its way, before the way back is recorded.
+    var whileSavingWayBack: (() async -> Void)?
     /// When set, runs before each state is sent with that state's index, after the previous one was handled. The
     /// stream then sends the states one at a time, so a test can act between two updates.
     var beforeEachState: ((Int) -> Void)?
@@ -185,6 +189,7 @@ final class MockTripService: TripService {
     }
 
     func AdvanceCheckpoint(to waypointIndex: Int, tripID: UUID, by leaderID: UUID) async throws {
+        await whileAdvancingCheckpoint?()
         if let failure = nextAdvanceFailure {
             nextAdvanceFailure = nil
             throw failure
@@ -202,6 +207,7 @@ final class MockTripService: TripService {
     }
 
     func SetWayBack(_ wayBack: [Coordinate], participantID: UUID, tripID: UUID) async throws {
+        await whileSavingWayBack?()
         if let failure = nextWayBackFailure {
             nextWayBackFailure = nil
             throw failure

@@ -11,8 +11,8 @@ import Foundation
 /// planned roads, so its answer is adjusted here against the road the group actually drove.
 extension TripMapViewModel {
     /// Asks for new guidance from my car and keeps MapKit's raw answer. The turn is adjusted and spoken locally by
-    /// `ApplyGuidance()`, after this update has found its way back. On failure the last answer stays: an old turn
-    /// and time are more useful to a driver than an empty card, and the next update tries again.
+    /// `ApplyGuidance()`, after this update has found its way back locally. On failure the last answer stays: an
+    /// old turn and time are more useful to a driver than an empty card, and the next update tries again.
     func RefreshGuidance() async {
         guard isRefreshingGuidance == false, let state, let myCoordinate else { return }
         isRefreshingGuidance = true

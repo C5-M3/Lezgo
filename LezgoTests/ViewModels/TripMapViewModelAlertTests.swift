@@ -350,3 +350,32 @@ struct TripMapViewModelAlertTests {
         #expect(service.advancedCheckpointIndexes == [2])
     }
 }
+
+extension TripMapViewModelAlertTests {
+    @Test func AThirdUpdateIsHandledWhileACheckpointSaveIsHeld() async {
+        let atCheckpoint = State(agus: Fixtures.checkpoint.coordinate)
+        let third = State(agus: Self.offRoute)
+        let service = MockTripService(states: [atCheckpoint, atCheckpoint, third])
+        let gate = AlertSaveGate()
+        service.whileAdvancingCheckpoint = { await gate.Hold() }
+        let navigator = MockTripMapNavigator(results: [.success(Fixtures.Guidance())])
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.agusID, tripService: service,
+            navigator: navigator, streetNameService: MockStreetNameService(), clock: { Fixtures.now }
+        )
+        let open = Task { await viewModel.Start() }
+
+        await gate.WaitForSave()
+        for _ in 0..<10_000 where navigator.requestedPositions.count < 3 || viewModel.state != third {
+            await Task.yield()
+        }
+
+        // The save is still held, yet the third car position and its turn card went through.
+        #expect(viewModel.state == third)
+        #expect(navigator.requestedPositions.count == 3)
+
+        gate.Release()
+        await open.value
+        #expect(service.advancedCheckpointIndexes == [2])
+    }
+}

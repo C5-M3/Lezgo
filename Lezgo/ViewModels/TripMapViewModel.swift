@@ -15,7 +15,7 @@ import Observation
 /// an `InMemoryTripService` with a simulated drive.
 @Observable
 final class TripMapViewModel {
-    private(set) var state: TripState?
+    var state: TripState?
     var guidance: TripMapGuidance?
     private(set) var camera = TripMapCamera()
     /// The confirmation to show before leaving, or `nil`.
@@ -34,9 +34,9 @@ final class TripMapViewModel {
     }
     /// This phone's latest GPS reading, straight from the sharer; `nil` without a sharer (previews and the simulated
     /// drive) and before the first reading.
-    private(set) var myReading: LocationReading?
+    var myReading: LocationReading?
     /// When the latest state arrived; offline cars are judged against this time.
-    private(set) var updatedAt: Date?
+    var updatedAt: Date?
     /// The last street and time left of every car tapped so far.
     private(set) var carLookups: [UUID: CarLookup] = [:]
     /// This phone's formation alert and the banners closed with a tap.
@@ -44,9 +44,13 @@ final class TripMapViewModel {
     /// The banners about the route and the leader.
     var notices = TripMapNotices()
     /// The cars at the destination, in the order this phone saw them arrive.
-    private(set) var arrivalOrder = TripMapArrivalOrder()
+    var arrivalOrder = TripMapArrivalOrder()
     /// When this phone, as leader, moves the trip past a checkpoint.
     private var checkpointProgress = TripMapCheckpointProgress()
+    /// The alert waiting in the save queue, so a slow save does not queue the same alert on every update.
+    var pendingAlert: FormationAlert?
+    /// A checkpoint move the save could not deliver; the next update queues it again.
+    var checkpointRetry: Int?
     /// The leader's footprint: recorded on the leader's phone, followed on a member's.
     let following: TripMapFootprint
     /// "I've Arrived", for a destination whose point is a little off, and its question.
@@ -125,7 +129,7 @@ final class TripMapViewModel {
     /// The leader ended the trip, removed this member or planned a New Destination, from another phone or this one.
     /// While this phone's own exit or end is on its way, its own update can arrive first: `ConfirmLeave` sets the
     /// reason then, so the person is not told they were removed or that the leader ended the trip.
-    private func NoticeTripClosed(_ newState: TripState) {
+    func NoticeTripClosed(_ newState: TripState) {
         guard closeReason == nil, isLeaving == false else { return }
         if newState.trip.status.isOpen == false {
             activeTripStorage?.ClearActiveTrip()
@@ -258,36 +262,50 @@ final class TripMapViewModel {
     }
 
     /// A tapped car that left the trip, or was removed, closes its card.
-    private func CloseCardOfGoneCar() {
+    func CloseCardOfGoneCar() {
         guard selectedCarID != nil, SelectedCar() == nil else { return }
         SelectCar(nil)
     }
 
     /// Shows this member's new alert at once; the caller saves it after speech, so a slow write holds back no chime.
-    private func ApplyMyAlert() -> FormationAlert? {
+    func ApplyMyAlert() -> FormationAlert? {
         guard let state else { return nil }
         return alerts.Update(following.WithMyWayBack(state))
     }
 
-    /// Tells the other phones about the alert. A failed save is not shown: the next update tries again.
-    private func SaveMyAlert(_ alert: FormationAlert) async {
+    /// Tells the other phones about the alert. A failed save is not shown: the next update tries again. `false` means
+    /// the caller should offer this alert to the next update too.
+    func SaveMyAlert(_ alert: FormationAlert) async -> Bool {
         guard (try? await tripService.SetAlert(alert, participantID: myParticipantID, tripID: tripID)) != nil else {
-            return
+            return false
         }
         alerts.Saved(alert)
+        return true
     }
 
-    /// Checkpoints follow the leader: the leader's phone marks each one visited for everyone. A failed request is
-    /// tried again on the next update.
-    private func PassCheckpointIfReached() async {
+    /// Checkpoints follow the leader: the leader's phone marks each one visited for everyone. Detecting the crossing
+    /// stays here, so a slow save does not hold the next car position; the caller queues the request.
+    func CheckpointToPass() -> Int? {
+        if let retry = checkpointRetry {
+            checkpointRetry = nil
+            return retry
+        }
         guard isLeader, let state, let myCoordinate else {
             checkpointProgress.Reset()
-            return
+            return nil
         }
-        guard let waypointIndex = checkpointProgress.Update(state, leaderCoordinate: myCoordinate) else { return }
-        if (try? await tripService.AdvanceCheckpoint(to: waypointIndex, tripID: tripID, by: myParticipantID)) == nil {
+        return checkpointProgress.Update(state, leaderCoordinate: myCoordinate)
+    }
+
+    /// Marks a checkpoint visited for everyone. `false` asks the next update to try again.
+    func PassCheckpoint(_ waypointIndex: Int) async -> Bool {
+        guard (try? await tripService.AdvanceCheckpoint(
+            to: waypointIndex, tripID: tripID, by: myParticipantID
+        )) != nil else {
             checkpointProgress.Failed()
+            return false
         }
+        return true
     }
 }
 
@@ -319,82 +337,8 @@ extension TripMapViewModel {
     }
 
     /// A leader who handed over the lead, or whose trip closed, can no longer change the route.
-    private func CloseEditRouteIfNotAllowed() {
+    func CloseEditRouteIfNotAllowed() {
         guard closeReason != nil || isLeader == false else { return }
         editRoute = nil
-    }
-}
-
-// MARK: Following the trip
-
-extension TripMapViewModel {
-    /// Follows the trip until it closes on this phone; then `Start` stops sharing the position too.
-    ///
-    /// The reroute runs beside the trip updates, so a slow directions request never holds back the cars, alerts
-    /// and guidance on the map.
-    func FollowTrip() async {
-        let (rerouteStates, rerouteInput) = AsyncStream<TripState>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        await withTaskGroup(of: Void.self) { group in
-            if let reroute {
-                group.addTask { await reroute.Run(rerouteStates, myParticipantID: self.myParticipantID) }
-            }
-            await ApplyTripUpdates(rerouteInput: rerouteInput)
-            rerouteInput.finish()
-            // A closed trip is never rerouted, even with states still waiting.
-            if closeReason != nil { group.cancelAll() }
-        }
-    }
-
-    private func ApplyTripUpdates(rerouteInput: AsyncStream<TripState>.Continuation) async {
-        for await newState in tripService.TripUpdates(tripID: tripID) {
-            // A late fetch can still carry the old route; phones never go back to an older version.
-            if let state, newState.trip.routeVersion < state.trip.routeVersion { continue }
-            state = WithMyGPS(newState)
-            updatedAt = clock()
-            NoteArrivals()
-            notices.Update(newState)
-            NoticeTripClosed(newState)
-            CloseEditRouteIfNotAllowed()
-            if closeReason != nil { return }
-            CloseCardOfGoneCar()
-            rerouteInput.yield(newState)
-            await RefreshGuidance()
-            let alert = ApplyMyAlert()
-            await following.FindWayBack(in: state ?? newState)
-            ApplyGuidance()
-            Announce()
-            if let alert { await SaveMyAlert(alert) }
-            await PassCheckpointIfReached()
-        }
-    }
-
-    /// Every GPS reading moves this phone's car and its guidance at once, without waiting for the trip to send the
-    /// position back a moment later.
-    private func FollowMyGPS(_ readings: AsyncStream<LocationReading>) async {
-        for await reading in readings {
-            myReading = reading
-            state = state.map(WithMyGPS)
-            NoteArrivals()
-            if let state { await following.Record(reading, in: state) }
-            await RefreshGuidance()
-            ApplyGuidance()
-            Announce()
-        }
-    }
-
-    private func NoteArrivals() {
-        guard let state else { return }
-        arrivalOrder.Update(state, myParticipantID: myParticipantID, at: updatedAt ?? clock())
-    }
-
-    /// The trip with this phone's car at its own latest GPS reading, so checkpoints, alerts and the reroute use it
-    /// too. The trip's copy of it is a few seconds old.
-    private func WithMyGPS(_ tripState: TripState) -> TripState {
-        var tripState = myReading.map { tripState.Moving(myParticipantID, to: $0) } ?? tripState
-        // The leader's own footprint is fresher than the copy the trip sends back.
-        if following.trail.points.isEmpty == false, tripState.trip.leaderParticipantID == myParticipantID {
-            tripState.trail = following.trail.points
-        }
-        return tripState
     }
 }

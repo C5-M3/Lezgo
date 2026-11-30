@@ -49,10 +49,11 @@ struct TripMapViewModelRerouteFailureTests {
 
     /// A stale off-route state waiting behind a held request is dropped when a newer on-route state arrives, so the
     /// group is not rerouted for a road the leader has already left (`.bufferingNewest(1)`).
-    @Test func OnlyTheNewestStateWaitsWhileARerouteRequestIsHeld() async {
+    @Test func OnlyTheNewestStateWaitsWhileARerouteRequestIsHeld() async throws {
         let states = [
-            State(secondsAgo: 10), State(secondsAgo: 4),
-            State(secondsAgo: 3, routeVersion: 2), State(onRoute: true, secondsAgo: 0, routeVersion: 2)
+            State(secondsAgo: 30), State(secondsAgo: 14),
+            State(secondsAgo: 30, routeVersion: 2), State(secondsAgo: 14, routeVersion: 2),
+            State(onRoute: true, secondsAgo: 0, routeVersion: 2)
         ]
         let directions = MockDirectionsService(results: [.success([Self.offRoute, Fixtures.destination.coordinate])])
         directions.holdsRequests = true
@@ -70,6 +71,10 @@ struct TripMapViewModelRerouteFailureTests {
         }
         directions.ReleaseRequests()
         await open.value
+        // The stale version-2 states are behind the held request; any reroute they cause follows that request.
+        for _ in 0..<50 where directions.requestedPoints.count < 2 {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
 
         #expect(directions.requestedPoints.count == 1)
     }

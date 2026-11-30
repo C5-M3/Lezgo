@@ -123,6 +123,45 @@ struct TripMapViewModelFootprintTests {
         #expect(abs(guidance.distanceToTurn.converted(to: .meters).value - 300) < 5)
     }
 
+    @Test func TurnCardIsReadyWhileTheWayBackSaveIsHeld() async throws {
+        // 150 m west of the footprint: the way back turns left 150 m ahead, close enough to be spoken.
+        let lost = Coordinate(latitude: Self.corner.latitude, longitude: Self.corner.longitude - 150 * Self.metre)
+        let wayBack = [lost, Self.corner]
+        let directions = MockDirectionsService(results: [.success(wayBack)])
+        let service = MockTripService(states: [
+            Rerouted(budi: lost, budiSecondsAgo: 10), Rerouted(budi: lost, budiSecondsAgo: 4)
+        ])
+        let gate = AlertSaveGate()
+        service.whileSavingWayBack = { await gate.Hold() }
+        let preferences = try #require(
+            UserDefaults(suiteName: "TurnCardIsReadyWhileTheWayBackSaveIsHeld.\(UUID().uuidString)")
+        )
+        let speaker = MockNavigationSpeaker()
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.budiID, tripService: service,
+            navigator: MockTripMapNavigator(results: [.success(Fixtures.Guidance())]),
+            streetNameService: MockStreetNameService(),
+            directionsService: directions, clock: { Fixtures.now }
+        )
+        viewModel.sound = TripMapSound(speaker: speaker, preferences: preferences)
+        let open = Task { await viewModel.Start() }
+
+        await gate.WaitForSave()
+        for _ in 0..<10_000 where viewModel.isRerouting || viewModel.guidance?.direction != .left {
+            await Task.yield()
+        }
+
+        // The local way back finished: the turn and its call do not wait for the group to hear about it.
+        let guidance = try #require(viewModel.guidance)
+        #expect(service.savedWayBacks.isEmpty)
+        #expect(guidance.direction == .left)
+        #expect(speaker.announcements.contains(.turn(instruction: guidance.instruction, meters: 150)))
+
+        gate.Release()
+        await open.value
+        #expect(service.savedWayBacks == [wayBack])
+    }
+
     @Test func WayBackLeadsOnTowardsTheLeaderNotBack() async {
         // Budi drove 120 m up the footprint, then turned off west. The nearest point of the footprint is behind
         // where he left it; the way back goes to the next point ahead of it instead, towards Agus.

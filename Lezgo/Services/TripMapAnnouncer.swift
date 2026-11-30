@@ -57,6 +57,12 @@ struct TripMapAnnouncer {
         [Announce(banner), Announce(notice), Announce(guidance)].compactMap(\.self)
     }
 
+    /// Says only the next turn. An alert spoken earlier in the same update is not spoken twice, and a turn that is
+    /// still the old one is not spoken at all.
+    mutating func UpdateTurn(_ guidance: TripMapGuidance?) -> Announcement? {
+        Announce(guidance)
+    }
+
     private mutating func Announce(_ banner: TripMapAlerts.Banner?) -> Announcement? {
         guard let banner else {
             announcedBanners.removeAll()
