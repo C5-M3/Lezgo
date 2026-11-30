@@ -74,7 +74,16 @@ final class LiveTripService: TripService {
                 + waypoints.map { TripRecordMapper.MakeRecord($0) }
                 + [TripRecordMapper.MakeRecord(leader), TripRecordMapper.MakeRecord(route)]
             try await database.Save(records, savePolicy: .allKeys)
-            try await ClaimSeat(tripID: tripID, participantID: leader.id, undoingWith: records)
+            do {
+                try await ClaimSeat(tripID: tripID, participantID: leader.id, undoingWith: records)
+            } catch {
+                // The live seat decides whether the failed claim still committed the trip (review r3-3).
+                if let session = try await ResolveFailedCreateClaim(
+                    error, tripID: tripID, participantID: leader.id, records: records,
+                    state: TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)
+                ) { return session }
+                throw error
+            }
             let state = TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)
             return TripSession(myParticipantID: leader.id, state: state)
         }
@@ -285,17 +294,6 @@ final class LiveTripService: TripService {
             // Only the changed fields go out, so a position saved since the fetch stays (SYNC-06, #387).
             let writeRecord = TripRecordMapper.MakeRecord(participant, fields: fields)
             try await database.Save([writeRecord], savePolicy: .changedKeys)
-        }
-    }
-
-    // MARK: Helpers
-
-    /// Runs one operation and turns any CloudKit or network error into a `TripServiceError`.
-    func Run<Result>(_ work: () async throws -> Result) async throws -> Result {
-        do {
-            return try await work()
-        } catch {
-            throw TripServiceError(cloudKitError: error)
         }
     }
 

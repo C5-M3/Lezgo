@@ -15,6 +15,9 @@ final class FakeCloudDatabase: CloudDatabase {
     /// `nil` acts like a phone that is not signed in to iCloud.
     let userRecordName: String?
 
+    /// Runs after records are saved, so a test can cancel between the trip save and the seat claim.
+    var afterSave: (() -> Void)?
+
     init(server: FakeCloudServer, userRecordName: String?) {
         self.server = server
         self.userRecordName = userRecordName
@@ -51,6 +54,7 @@ final class FakeCloudDatabase: CloudDatabase {
         for record in records {
             try server.Save(record, savePolicy: savePolicy)
         }
+        afterSave?()
     }
 
     func Delete(_ recordIDs: [CKRecord.ID]) async throws {

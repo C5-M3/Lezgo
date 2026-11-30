@@ -12,7 +12,7 @@ import Testing
 
 @MainActor
 struct MapViewModelTripCreationTests {
-    private typealias Fixtures = TripMapFixtures
+    typealias Fixtures = TripMapFixtures
 
     private final class FakeRoute: MKRoute {
         private let line: MKPolyline
@@ -24,13 +24,15 @@ struct MapViewModelTripCreationTests {
         }
 
         override var polyline: MKPolyline { line }
+        override var distance: CLLocationDistance { 1_200 }
+        override var expectedTravelTime: TimeInterval { 600 }
     }
 
     private func Leg(_ index: Int, through coordinates: [Coordinate]) -> RouteLeg {
         RouteLeg(legIndex: index, fromName: "", toName: "", routes: [FakeRoute(through: coordinates)])
     }
 
-    private func SetValidRoute(_ viewModel: MapViewModel) {
+    func SetValidRoute(_ viewModel: MapViewModel) {
         let start = Fixtures.startPoint
         let dest = Fixtures.destination
         viewModel.startPoint = RoutePoint(
@@ -206,5 +208,78 @@ struct MapViewModelTripCreationTests {
 
         #expect(viewModel.createdSession == nil)
         #expect(viewModel.errorMessage != nil)
+    }
+
+    /// Back stops a create still waiting on the service, but a create the service already committed cannot be undone:
+    /// its session must be kept and shown, not dropped as if the trip never existed (review r1-1).
+    @Test func BackCancellationKeepsACommittedTrip() async throws {
+        let service = MockTripService(states: [Fixtures.State()])
+        let gate = CreateTripGate()
+        service.whileCreatingTrip = { await gate.wait() }
+        let storage = FakeActiveTripStorage()
+        let viewModel = MapViewModel(tripService: service, activeTripStorage: storage)
+        SetValidRoute(viewModel)
+        var shownTripIDs: [UUID] = []
+
+        let task = viewModel.StartCreateTrip(using: service) { shownTripIDs.append($0.state.trip.id) }
+        await gate.entered()
+        #expect(viewModel.isCreatingTrip)
+
+        viewModel.CancelCreateTrip()
+        gate.open()
+        _ = await task.value
+
+        #expect(task.isCancelled)
+        #expect(shownTripIDs == [Fixtures.tripID])
+        #expect(viewModel.createdSession?.state.trip.id == Fixtures.tripID)
+        #expect(storage.storedSummary?.tripID == Fixtures.tripID)
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.isCreatingTrip == false)
+    }
+
+    /// The cancel must be wired to the real Back action, not only to a view model call a test makes itself (r1-3).
+    @Test func HandleBackCancelsAnInFlightCreateTrip() async throws {
+        let service = MockTripService(states: [Fixtures.State()])
+        let gate = CreateTripGate()
+        service.whileCreatingTrip = { await gate.wait() }
+        let viewModel = MapViewModel(tripService: service, activeTripStorage: FakeActiveTripStorage())
+        SetValidRoute(viewModel)
+        var backCalls = 0
+        let view = SetRouteView(viewModel: viewModel, onBack: { backCalls += 1 })
+
+        let task = viewModel.StartCreateTrip(using: service)
+        await gate.entered()
+        #expect(viewModel.isCreatingTrip)
+
+        view.HandleBack()
+        gate.open()
+        _ = await task.value
+
+        #expect(backCalls == 1)
+        #expect(task.isCancelled)
+        #expect(viewModel.createdSession?.state.trip.id == Fixtures.tripID)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    /// Cancelling before the task body starts must keep it from ever calling the service (review r2-1).
+    @Test func CancelBeforeTheTaskStartsDoesNotCreate() async throws {
+        let service = MockTripService(states: [Fixtures.State()])
+        var serviceCalls = 0
+        service.whileCreatingTrip = { serviceCalls += 1 }
+        let storage = FakeActiveTripStorage()
+        let viewModel = MapViewModel(tripService: service, activeTripStorage: storage)
+        SetValidRoute(viewModel)
+
+        let task = viewModel.StartCreateTrip(using: service)
+        // No suspension between starting and cancelling, so the task cannot have run its body yet.
+        viewModel.CancelCreateTrip()
+        _ = await task.value
+
+        #expect(task.isCancelled)
+        #expect(serviceCalls == 0)
+        #expect(viewModel.createdSession == nil)
+        #expect(storage.storedSummary == nil)
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.isCreatingTrip == false)
     }
 }

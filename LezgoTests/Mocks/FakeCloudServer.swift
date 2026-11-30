@@ -15,6 +15,8 @@ import Foundation
 final class FakeCloudServer {
     /// When set, every call fails with this error, for example `CKError(.networkUnavailable)`.
     var failure: (any Error)?
+    /// Fails the next call only, so a test can interrupt one step and let the next one through.
+    var nextFailure: (any Error)?
     private(set) var records: [CKRecord.ID: CKRecord] = [:]
     private(set) var saveCount = 0
     private(set) var handOutCount = 0
@@ -27,6 +29,10 @@ final class FakeCloudServer {
 
     func ThrowFailure() throws {
         if let failure { throw failure }
+        if let nextFailure {
+            self.nextFailure = nil
+            throw nextFailure
+        }
     }
 
     func AdvanceClock(by seconds: TimeInterval) {
