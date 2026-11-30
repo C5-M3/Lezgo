@@ -38,6 +38,8 @@ final class MockTripService: TripService {
     /// When set, runs while `CreateTrip` is on its way and makes it answer with the last live state. Without it,
     /// `CreateTrip` keeps throwing `.notAllowed` as before.
     var whileCreatingTrip: (() async -> Void)?
+    /// Runs while `SetAlert` is on its way, before the alert is recorded.
+    var whileSavingAlert: (() async -> Void)?
     /// When set, the next `SetAlert` throws it once.
     var nextAlertFailure: TripServiceError?
     /// When set, the next `AdvanceCheckpoint` throws it once.
@@ -174,6 +176,7 @@ final class MockTripService: TripService {
     }
 
     func SetAlert(_ alert: FormationAlert, participantID: UUID, tripID: UUID) async throws {
+        await whileSavingAlert?()
         if let failure = nextAlertFailure {
             nextAlertFailure = nil
             throw failure

@@ -118,6 +118,22 @@ struct TripMapViewModelAlertTests {
         #expect(service.savedAlerts == [.offRoute])
     }
 
+    @Test func GuidanceIsRefreshedBeforeASlowAlertSaveFinishes() async {
+        let service = MockTripService(states: BudiOffRoute())
+        let navigator = MockTripMapNavigator(results: [.success(Fixtures.Guidance())])
+        var requestsWhileSavingAlert = -1
+        service.whileSavingAlert = { requestsWhileSavingAlert = navigator.requestedPositions.count }
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.budiID, tripService: service,
+            navigator: navigator, streetNameService: MockStreetNameService(),
+            clock: { Fixtures.now }
+        )
+
+        await viewModel.Start()
+
+        #expect(requestsWhileSavingAlert == 2)
+    }
+
     @Test func LeaderSavesNoAlert() async {
         let states = [30.0, 14].map { State(secondsAgo: $0, agus: Self.offRoute) }
         let service = MockTripService(states: states)
