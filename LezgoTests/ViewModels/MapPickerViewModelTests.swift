@@ -330,3 +330,38 @@ struct MapPickerViewModelTests {
         #expect(point.name == String(localized: "Pinned location"))
     }
 }
+
+/// Closing the picker must stop the lookup it started, whether the user confirms or cancels.
+extension MapPickerViewModelTests {
+    @Test func ClosingThePickerCancelsTheLookup() {
+        let service = MockPlaceLookupService()
+        let picker = MakeViewModel(service: service, debounce: .seconds(10))
+        let map = MapViewModel()
+        map.mapPicker = picker
+        picker.CameraMoved(to: farFromStart)
+        let task = picker.lookupTask
+
+        map.CancelMapPick()
+
+        #expect(map.mapPicker == nil)
+        #expect(task?.isCancelled == true)
+        #expect(service.requestedAddresses.isEmpty)
+        #expect(picker.isLoadingAddress == false)
+    }
+
+    @Test func ConfirmingThePickerCancelsTheLookup() {
+        let service = MockPlaceLookupService()
+        let picker = MakeViewModel(service: service, debounce: .seconds(10))
+        let map = MapViewModel()
+        map.activeSelectionSheet = nil
+        map.mapPicker = picker
+        picker.CameraMoved(to: farFromStart)
+        let task = picker.lookupTask
+
+        map.ConfirmMapPick()
+
+        #expect(map.mapPicker == nil)
+        #expect(task?.isCancelled == true)
+        #expect(service.requestedAddresses.isEmpty)
+    }
+}
