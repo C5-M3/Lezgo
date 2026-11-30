@@ -20,9 +20,9 @@ struct ActiveTripStorageTests {
     }
 
     private final class FailingJSONEncoder: JSONEncoder, @unchecked Sendable {
-        nonisolated override init() { super.init() }
+        override nonisolated init() { super.init() }
 
-        nonisolated override func encode<T>(_ value: T) throws -> Data where T: Encodable {
+        override nonisolated func encode<T>(_ value: T) throws -> Data where T: Encodable {
             throw EncodingError.invalidValue(
                 value,
                 EncodingError.Context(codingPath: [], debugDescription: "Forced encode failure")
