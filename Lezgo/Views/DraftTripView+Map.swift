@@ -15,7 +15,7 @@ extension DraftTripView {
         @Binding var cameraPosition: MapCameraPosition
         let primaryCoordinates: [CLLocationCoordinate2D]
         let primaryBadgeCoordinate: CLLocationCoordinate2D?
-        let primaryDurationText: String
+        let primaryDurationText: String?
         let startCoordinate: Coordinate?
         let destinationCoordinate: Coordinate?
         let destinationName: String
@@ -34,7 +34,8 @@ extension DraftTripView {
                 }
 
                 // Primary route duration badge positioned in the middle, slightly above the route
-                if let badgeCoord = primaryBadgeCoordinate, !primaryDurationText.isEmpty {
+                if let badgeCoord = primaryBadgeCoordinate,
+                   let primaryDurationText, !primaryDurationText.isEmpty {
                     Annotation("", coordinate: badgeCoord) {
                         Text(primaryDurationText)
                             .font(.subheadline.weight(.bold))
