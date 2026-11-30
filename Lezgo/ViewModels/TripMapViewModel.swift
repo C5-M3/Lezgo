@@ -338,7 +338,7 @@ extension TripMapViewModel {
     /// The reroute runs beside the trip updates, so a slow directions request never holds back the cars, alerts
     /// and guidance on the map.
     func FollowTrip() async {
-        let (rerouteStates, rerouteInput) = AsyncStream.makeStream(of: TripState.self)
+        let (rerouteStates, rerouteInput) = AsyncStream<TripState>.makeStream(bufferingPolicy: .bufferingNewest(1))
         await withTaskGroup(of: Void.self) { group in
             if let reroute {
                 group.addTask { await reroute.Run(rerouteStates, myParticipantID: self.myParticipantID) }
@@ -362,11 +362,11 @@ extension TripMapViewModel {
             CloseEditRouteIfNotAllowed()
             if closeReason != nil { return }
             CloseCardOfGoneCar()
+            rerouteInput.yield(newState)
+            await RefreshGuidance()
             await UpdateMyAlert()
             await following.FindWayBack(in: state ?? newState)
             await PassCheckpointIfReached()
-            rerouteInput.yield(newState)
-            await RefreshGuidance()
         }
     }
 
