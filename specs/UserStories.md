@@ -117,7 +117,7 @@ SOS button, prolonged-stop alerts, vibration, "Cancel Trip" menu item.
 - The planner opens from the search bar on Home ("Where do you want to travel?").
 - The start point is the current location by default and can be changed by search. The planner says "Current Location", but the trip saves the real place (a street or place name from the map), because "Current Location" means nothing to a member in the Trip Room. A place the map has no name for is saved as "Leader's starting point".
 - Search uses MapKit suggestions with distance. A picked result stores its name and coordinate.
-- Checkpoints: 0 or more; add with "+ Add Stop", remove, and reorder with the drag handle.
+- Checkpoints: 0 or more; add with "Add Stop", remove, and reorder with the drag handle.
 - The preview map shows the road route and travel time before saving.
 - Saving creates the trip in `LOBBY` with a unique 6-digit room code and opens the Trip Room.
 - The same planner is reused to change the route on the road and to plan a New Destination (US-06, US-07).
