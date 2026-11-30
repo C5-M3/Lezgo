@@ -13,7 +13,7 @@ baseBranch="$2"
 pullRequestTitle="$3"
 errorCount=0
 
-branchPattern='^(feature|feat|bugfix|fix|hotfix|release|chore)/[a-z0-9]+([.-][a-z0-9]+)*$'
+branchPattern='^(feature|bugfix|hotfix|release|chore)/[a-z0-9]+([.-][a-z0-9]+)*$'
 commitPattern='^(feat|fix|refactor|perf|style|test|docs|build|ci|ops|chore)(\([A-Za-z0-9._/-]+\))?!?: [^ ].*$'
 # Commits made by git itself (pulling dev in, reverting) keep their default message.
 generatedCommitPattern='^(Merge |Revert ")'
@@ -30,7 +30,7 @@ IsTrunkBranch() {
 CheckBranchName() {
   IsTrunkBranch "$headBranch" && return
   if [[ ! "$headBranch" =~ $branchPattern ]]; then
-    ReportError "Branch '$headBranch' must be <type>/<description>: type is feature, feat, bugfix, fix, hotfix, release or chore; description is lowercase words joined by hyphens (dots allowed for versions)."
+    ReportError "Branch '$headBranch' must be <type>/<description>: type is feature, bugfix, hotfix, release or chore; description is lowercase words joined by hyphens (dots allowed for versions)."
   fi
 }
 
