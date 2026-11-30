@@ -17,8 +17,8 @@ enum TripServiceError: Error, Hashable {
     case notFound
     /// The trip is `ENDED` or `CANCELLED`, so it cannot be joined or changed.
     case tripEnded
-    /// Someone else changed the same thing first, for example two people picked a new leader at once. In `JoinTrip`
-    /// this specifically means one room code belongs to several open trips (#391).
+    /// Someone else changed the same thing first, for example the leader's handover raced another save of the same
+    /// trip. In `JoinTrip` this specifically means one room code belongs to several open trips (#391).
     case conflict
     /// Another phone of this account won the race for the single seat while joining (ADR 0031). Retrying the code
     /// can help, so this is not the duplicated-code meaning of `.conflict` (r2-1).
