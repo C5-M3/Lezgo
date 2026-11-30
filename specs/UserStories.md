@@ -1158,16 +1158,16 @@ Feature: Ask Siri about the trip
 
 ---
 
-## Trip history / recap
+## Trip history / recap (supporting screen, not a user story)
 
-The screen already ships. The decision to keep it is recorded in [ADR 0037](../docs/adr/0037-TripHistoryAndRecapScreen.md) (issue #418); the copy below is the copy in `Lezgo/Resources/Localizable.xcstrings`.
+This section documents a screen that already ships, not a new user story. It has no US ID and no row in the Stories table because there is no new story to turn into a parent issue: the decision to keep the recap is recorded in [ADR 0037](../docs/adr/0037-TripHistoryAndRecapScreen.md) (issue #418), and the copy below is the copy in `Lezgo/Resources/Localizable.xcstrings`.
 
 **Needs lo-fi:** no lo-fi screen for the recap has been attached to an issue yet.
 
 ### Rules
 
 - Home has a "Trip History" button that opens the recap as a full-screen cover; "Back to Home" closes it.
-- The list shows finished trips with a route thumbnail, destination, date, avatars and "N people · N km". "Search" matches destination name or date; the sort menu offers "Newest First" and "Oldest First".
+- The list shows ended and cancelled trips with a route thumbnail, destination, date, avatars and "N people · N km". "Search" matches destination name or date; the sort menu offers "Newest First" and "Oldest First".
 - With no history the list says "No Past Trips" · "Completed trips will appear here."; a search with no match says "No Trips Found" · "Try searching with a different destination name."
 - If fetching fails and there is no cached history, the list says "Unable to Load Trips" · "Failed to retrieve trip history from iCloud." with "Retry".
 - Tapping a trip opens its detail: route map, "Overview" with "Time Spent" and "Total Distance", and "Participants".
@@ -1187,20 +1187,25 @@ The screen already ships. The decision to keep it is recorded in [ADR 0037](../d
 ```gherkin
 Feature: Trip history and recap
 
-  Scenario: No finished trips
-    Given no finished trip is available on this phone
+  Scenario: No ended or cancelled trips
+    Given no ended or cancelled trip is available on this phone
     When I open "Trip History" from Home
     Then I see "No Past Trips" and "Completed trips will appear here."
 
-  Scenario: Search and sort
-    Given two finished trips with different destinations and dates
+  Scenario: Search by destination and sort
+    Given one ended trip to Surabaya and one to Bandung, with different dates
     When I search "Surabaya"
-    Then only trips whose destination or date matches "Surabaya" are listed
+    Then only the trip to Surabaya is listed
     When I choose "Oldest First"
     Then the listed trips run from oldest to newest
 
+  Scenario: Search by date
+    Given one ended trip dated "12 November 2026" and one dated "10 November 2026"
+    When I search "12 November 2026"
+    Then only the trip dated "12 November 2026" is listed
+
   Scenario: Detail and recap cards
-    Given a finished trip is listed
+    Given an ended trip is listed
     When I tap its card
     Then I see the route, "Time Spent", "Total Distance" and the participants
     When I tap "Share Trip Recap"
@@ -1211,13 +1216,13 @@ Feature: Trip history and recap
     When I tap "Save" and allow adding photos
     Then the selected card is saved to Photos
     When I tap "Save" and do not allow adding photos
-    Then no card is saved and the finished trip is unchanged
+    Then no card is saved and the ended trip is unchanged
 ```
 
 ### Data
 
 | Action | Entity | Effect |
 | --- | --- | --- |
-| Read | Derived from `Trip`, `Waypoint`, `Route`, `Participant` | one recap per finished trip: destination, date, distance from the route polyline, duration, stops, start point and participants with their avatars |
+| Read | Derived from `Trip`, `Waypoint`, `Route`, `Participant` | one recap per ended or cancelled trip: destination, date, distance from the route polyline, duration, stops, start point and participants with their avatars |
 | Offline fallback | Device | `UserDefaults` key `trip_recaps_history` caches the last fetched recaps; CloudKit stays the source |
 | Save card | Device | add-only Photos access; no trip or participant record is written |
