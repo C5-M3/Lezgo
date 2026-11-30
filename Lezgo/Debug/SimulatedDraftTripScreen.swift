@@ -10,22 +10,32 @@ import SwiftUI
 
 /// The Draft Trip prompt screen for debug and preview flows (US-03).
 /// Pass `-DraftTripShowError` with `-DebugScreen draftTrip` to open it with the leave error dialog already showing,
-/// or `-DraftTripShowEnded` to open it with the live-end notice already showing.
+/// `-DraftTripShowEnded` for the live-end notice, or `-DraftTripNoDirections` for a saved route whose directions
+/// cannot be recalculated (audit #416).
 struct SimulatedDraftTripScreen: View {
     static let showErrorArgument = "-DraftTripShowError"
     static let showEndedArgument = "-DraftTripShowEnded"
+    static let noDirectionsArgument = "-DraftTripNoDirections"
 
     let isLeader: Bool
     let showsLeaveError: Bool
     let showsEndedNotice: Bool
+    let hasNoDirections: Bool
     @State private var hasReturnedHome = false
 
-    init(isLeader: Bool, showsLeaveError: Bool? = nil, showsEndedNotice: Bool? = nil) {
+    init(
+        isLeader: Bool,
+        showsLeaveError: Bool? = nil,
+        showsEndedNotice: Bool? = nil,
+        hasNoDirections: Bool? = nil
+    ) {
         self.isLeader = isLeader
         self.showsLeaveError = showsLeaveError
             ?? ProcessInfo.processInfo.arguments.contains(Self.showErrorArgument)
         self.showsEndedNotice = showsEndedNotice
             ?? ProcessInfo.processInfo.arguments.contains(Self.showEndedArgument)
+        self.hasNoDirections = hasNoDirections
+            ?? ProcessInfo.processInfo.arguments.contains(Self.noDirectionsArgument)
     }
 
     var body: some View {
@@ -34,7 +44,9 @@ struct SimulatedDraftTripScreen: View {
         } else {
             let viewModel: DraftTripViewModel = showsEndedNotice
                 ? .sampleWithEndedNotice
-                : (showsLeaveError ? .sampleWithLeaveError : (isLeader ? .sampleLeader : .sample))
+                : showsLeaveError ? .sampleWithLeaveError
+                : hasNoDirections ? .sampleWithoutRouteEndpoints
+                : (isLeader ? .sampleLeader : .sample)
             DraftTripView(
                 viewModel: viewModel,
                 onContinueTrip: {},
@@ -57,12 +69,14 @@ extension DraftTripView {
     static func Simulated(
         isLeader: Bool = false,
         showsLeaveError: Bool? = nil,
-        showsEndedNotice: Bool? = nil
+        showsEndedNotice: Bool? = nil,
+        hasNoDirections: Bool? = nil
     ) -> some View {
         SimulatedDraftTripScreen(
             isLeader: isLeader,
             showsLeaveError: showsLeaveError,
-            showsEndedNotice: showsEndedNotice
+            showsEndedNotice: showsEndedNotice,
+            hasNoDirections: hasNoDirections
         )
     }
 }
