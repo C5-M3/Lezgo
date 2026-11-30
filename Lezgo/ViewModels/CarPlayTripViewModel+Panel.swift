@@ -37,7 +37,9 @@ extension CarPlayTripViewModel {
         case .onTheWay, .arrived:
             if let selectedCar { return .car(selectedCar) }
             if isShowingCars { return .cars(cars) }
-            return arrival.map(Panel.arrival)
+            guard let arrival else { return nil }
+            if isCurrentArrivalDismissed { return nil }
+            return .arrival(arrival)
         }
     }
 
@@ -46,7 +48,8 @@ extension CarPlayTripViewModel {
         switch panel {
         case .cars: HideCars()
         case .car: SelectCar(nil)
-        case .noTrip, .arrival: break
+        case .noTrip: break
+        case .arrival: DismissCurrentArrival()
         }
     }
 }

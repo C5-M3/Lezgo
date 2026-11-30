@@ -87,6 +87,42 @@ struct CarPlayTripViewModelPanelTests {
         #expect(viewModel.panel == .cars(viewModel.cars))
     }
 
+    @Test func ClosingTheArrivalLeavesTheMap() async throws {
+        let tripMap = Fixtures.TripMap(states: [Fixtures.ArrivedState(citraMetres: 500)])
+        let viewModel = await Fixtures.CarPlay(mirroring: tripMap)
+
+        viewModel.ClosePanel(try #require(viewModel.panel))
+
+        // A later observation tick must not resurrect the panel while the same card is up.
+        #expect(viewModel.arrival != nil)
+        #expect(viewModel.panel == nil)
+        #expect(viewModel.panel == nil)
+    }
+
+    @Test func ANewArrivalAfterClosingIsShownAgain() async throws {
+        let service = MockTripService(states: [
+            Fixtures.ArrivedState(citraMetres: 500),
+            Fixtures.ArrivedState(citraMetres: 10)
+        ])
+        let tripMap = Fixtures.TripMap(states: [], service: service)
+        let activeTripMap = ActiveTripMap()
+        activeTripMap.Show(tripMap)
+        let viewModel = CarPlayTripViewModel(activeTripMap: activeTripMap)
+        var panelAfterClosing: CarPlayTripViewModel.Panel?
+        service.beforeEachState = { index in
+            guard index == 1, let panel = viewModel.panel else { return }
+            viewModel.ClosePanel(panel)
+            panelAfterClosing = viewModel.panel
+        }
+
+        await tripMap.Start()
+
+        let arrival = try #require(viewModel.arrival)
+        #expect(arrival.count == "3/3")
+        #expect(panelAfterClosing == nil)
+        #expect(viewModel.panel == .arrival(arrival))
+    }
+
     @Test func NextTripStartsWithTheCarsClosed() async {
         let activeTripMap = ActiveTripMap()
         let first = Fixtures.TripMap(states: [Fixtures.State()])
