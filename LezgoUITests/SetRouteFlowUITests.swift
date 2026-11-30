@@ -13,7 +13,12 @@ final class SetRouteFlowUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-ui-testing-set-route-map"]
+    }
+
+    /// Opens the real Set Route planner through a debug-only launch argument. The earlier `-ui-testing-set-route-map`
+    /// argument opened `SetRouteMapView`, so none of these tests reached `SetRouteView`.
+    private func LaunchSetRoute(withStop: Bool = false) {
+        app.launchArguments = ["-DebugScreen", withStop ? "setRouteWithStop" : "setRoute"]
         app.launch()
     }
 
@@ -21,6 +26,8 @@ final class SetRouteFlowUITests: XCTestCase {
 
     @MainActor
     func testSetRouteViewPresentsSearchOnAppear() throws {
+        LaunchSetRoute()
+
         // Given SetRouteView appears with no destinations,
         // it starts in search mode with title "Route Plan"
         let routePlanTitle = app.staticTexts["Route Plan"]
@@ -37,26 +44,24 @@ final class SetRouteFlowUITests: XCTestCase {
 
     @MainActor
     func testSetRouteViewDisplaysStartingPointAndDestinations() throws {
-        // Tap Back when destinations is empty, which exits or keeps view accessible
-        let routePlanTitle = app.staticTexts["Route Plan"]
-        XCTAssertTrue(routePlanTitle.waitForExistence(timeout: 5))
+        LaunchSetRoute(withStop: true)
 
-        // Starting point row is visible in the card
-        let startPointRow = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Current Location", "Starting Point")
-        ).firstMatch
-        XCTAssertTrue(startPointRow.waitForExistence(timeout: 3), "Expected Starting Point element")
+        // The planner is open with a stop saved and no active selection
+        let startPoint = app.buttons["Tunjungan Plaza"]
+        XCTAssertTrue(startPoint.waitForExistence(timeout: 5), "Expected the planned start point on screen")
 
-        // Add Stop button is hidden when destinations is empty
+        // The Add Stop row is the action that adds another stop; it only appears when a destination is planned
         let addStopButton = app.buttons["+ Add Stop"]
-        XCTAssertFalse(
-            addStopButton.exists,
-            "Expected + Add Stop button to be hidden when destinations is empty"
+        XCTAssertTrue(
+            addStopButton.waitForExistence(timeout: 5),
+            "Expected + Add Stop button when a stop is planned"
         )
     }
 
     @MainActor
     func testTappingStartingPointActivatesSearchForStart() throws {
+        LaunchSetRoute()
+
         let routePlanTitle = app.staticTexts["Route Plan"]
         XCTAssertTrue(routePlanTitle.waitForExistence(timeout: 5))
 
