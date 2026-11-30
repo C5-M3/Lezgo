@@ -125,8 +125,8 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 
 | Operation | Who | Effect | Typical errors |
 | --- | --- | --- | --- |
-| `CreateTrip(plan:profile:)` | Leader | A trip in `LOBBY` with a unique 6-digit room code, route version 1, and the caller as leader | `notAllowed` (invalid plan), `notSignedInToICloud`, `alreadyInTrip` |
-| `JoinTrip(roomCode:profile:)` | Member | Joins as a member; joining again, even from another phone of the account, returns the same participant and takes the account's place over | `notFound` (wrong code), `tripEnded`, `alreadyInTrip` |
+| `CreateTrip(plan:profile:)` | Leader | A trip in `LOBBY` with a unique 6-digit room code, route version 1, and the caller as leader | `notAllowed` (invalid plan), `notSignedInToICloud`, `alreadyInTrip`, `conflict` (no code could be claimed) |
+| `JoinTrip(roomCode:profile:)` | Member | Joins as a member; joining again, even from another phone of the account, returns the same participant and takes the account's place over | `notFound` (wrong code), `tripEnded`, `conflict` (several open trips share the code), `alreadyInTrip` |
 | `MyTrip()` | Anyone | The open trip this iCloud account is in, with its participant; `nil` for none. Decides Home or Draft Trip when the app opens | `notSignedInToICloud` |
 | `ResumeTrip(tripID:participantID:)` | Member or leader | "Continue" on Draft Trip: takes the account's place back without adding a car | `notFound` (trip gone or removed), `tripEnded`, `alreadyInTrip` |
 | `SeatTakenOver(tripID:)` | Anyone | **Suspends** until another phone of the account took this phone's place; the Trip Room and the map listen to it | never throws |
@@ -275,8 +275,8 @@ File: `LiveTripService.swift`. Every operation runs inside `Run { … }`, which 
 
 | Operation | In CloudKit |
 | --- | --- |
-| `CreateTrip` | iCloud user → fetch the account's seat (a live seat: `alreadyInTrip`) → a room code no open trip uses (query, up to 20 tries) → save the `Trip`, every `Waypoint`, the leader's `Participant` and the `Route` in one call → claim the seat with `.ifServerRecordUnchanged` (refused: `alreadyInTrip`; delete the saved records only when a live seat proves they are not another phone's car, retrying up to 3 times and reporting a persistent cleanup failure) |
-| `JoinTrip` | Query `Trip` by `roomCode` → pick the open one → fetch the seat (a live seat for another trip: `alreadyInTrip`; for this trip: take it over and keep its participant) → otherwise query `Participant` by `tripID` and my `userRecordID` (a member from before seats existed) or save a new one → claim the seat |
+| `CreateTrip` | iCloud user → fetch the account's seat (a live seat: `alreadyInTrip`) → a room code no open trip uses (query, up to 20 tries) → save the `Trip`, every `Waypoint`, the leader's `Participant` and the `Route` in one call with **`.ifServerRecordUnchanged`** → claim the seat with `.ifServerRecordUnchanged` (refused: `alreadyInTrip`; delete the saved records only when a live seat proves they are not another phone's car, retrying up to 3 times and reporting a persistent cleanup failure). On a `serverRecordChanged` conflict, delete that attempt's records, pick a fresh code and retry up to three times; only a saved trip claims its seat (#391) |
+| `JoinTrip` | Query `Trip` by `roomCode` → count the open ones (none: `notFound`/`tripEnded`; more than one: `conflict`, because no rule says which group is mine — #391) → fetch the seat (a live seat for another trip: `alreadyInTrip`; for this trip: take it over and keep its participant) → otherwise query `Participant` by `tripID` and my `userRecordID` (a member from before seats existed) or save a new one → claim the seat |
 | `MyTrip`, `ResumeTrip`, `SeatTakenOver` | Fetch the seat by ID, then the `Trip` and `Participant` it names in one request; `ResumeTrip` also claims the seat; `SeatTakenOver` fetches the seat every 3rd poll and returns when its session is not this phone's |
 | `FetchTrip` | `TripRecordReader.LoadState` |
 | `TripUpdates` | Polls every second (section 9) |
