@@ -58,6 +58,7 @@ import SwiftUI
 /// | `tripMapStartPoint` | Trip Started map on Budi's phone with ten cars still together at the start point | N |
 /// | `tripMapArrivedLeader` | Trip Started map on the leader's phone after arriving, before everyone else | N |
 /// | `tripMapArrivedLeaderAlone` | Trip Started map on the leader's phone after arriving on a trip started alone | N |
+/// | `tripMapArrivalCardGone` | Trip Started map where the arrival card goes away after the destination moves | N |
 /// | `tripRoomTakenOver` | Trip Room on Agus's phone when his other phone takes the trip over after 2 s | O |
 /// | `tripMapTakenOver` | Trip Started map on Agus's phone when his other phone takes the trip over after 2 s | N |
 /// | `homeFromAnotherPhone` | Home on a phone without a saved trip while the account's other phone is in a trip | R |
@@ -94,6 +95,7 @@ enum DebugScreen: String, CaseIterable {
     case tripMapLeaderSeesMemberOffRoute
     case tripMapArrivedLeader
     case tripMapArrivedLeaderAlone
+    case tripMapArrivalCardGone
     case tripMapArrivals
     case tripMapLeaderSeesStoppedCar
     case tripMapMemberParkedNearDestination
@@ -132,11 +134,12 @@ enum DebugScreen: String, CaseIterable {
             DraftTripView.Simulated(isLeader: true)
         case .tripRoomLeader, .tripRoomMember, .tripRoomMemberLeaderEndsTrip, .tripRoomLeaderOffline:
             MakeTripRoomScreen()
-        case .tripMapLeader, .tripMapArrivedLeader, .tripMapArrivedLeaderAlone:
+        case .tripMapLeader, .tripMapArrivedLeader, .tripMapArrivedLeaderAlone, .tripMapArrivalCardGone:
             SimulatedTripMapScreen(
                 myParticipantID: SampleTrip.agusID,
                 startSecond: self == .tripMapLeader ? 0 : 2_000,
-                isAlone: self == .tripMapArrivedLeaderAlone
+                isAlone: self == .tripMapArrivedLeaderAlone,
+                arrivalCardDisappears: self == .tripMapArrivalCardGone
             )
         case .tripMapMember, .tripMapMemberLeaderOffline, .tripMapMemberNewRoute, .tripMapMemberRouteUpdated:
             SimulatedTripMapScreen(

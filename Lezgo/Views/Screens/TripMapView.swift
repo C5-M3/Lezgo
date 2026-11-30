@@ -103,8 +103,13 @@ struct TripMapView: View {
             if viewModel.selectedCarID != nil { isSheetExpanded = false }
         }
         .onChange(of: viewModel.arrivalCard) {
-            // Arriving is when the driver chooses what is next, so the card comes up with the choices.
-            if viewModel.arrivalCard != nil { isSheetExpanded = true }
+            // Arriving is when the driver chooses what is next, so the card comes up with the choices. When the
+            // arrival card goes away, the red button must go out of reach again while the car is on the road.
+            if viewModel.arrivalCard != nil {
+                isSheetExpanded = true
+            } else {
+                isSheetExpanded = false
+            }
         }
         .onChange(of: viewModel.closeReason) {
             // Leaving on purpose needs no message: go straight back to Home.
