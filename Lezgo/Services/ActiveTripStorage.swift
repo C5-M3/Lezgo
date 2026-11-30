@@ -9,6 +9,8 @@ import Foundation
 
 /// Local persistence protocol for the active or draft trip summary (US-03).
 protocol ActiveTripStorage: Sendable {
+    /// Persists the summary, clearing any cached one first when encoding fails so a stale trip is never shown.
+    /// Stays nonthrowing because callers cannot recover from an encode failure; clearing is the safe fallback.
     func SaveActiveTrip(_ summary: ActiveTripSummary)
     func LoadActiveTrip() -> ActiveTripSummary?
     func ClearActiveTrip()

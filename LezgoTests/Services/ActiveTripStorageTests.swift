@@ -71,7 +71,7 @@ struct ActiveTripStorageTests {
     }
 
     @Test("Failed encode clears the stale summary without throwing")
-    func failedEncodeClearsStaleSummary() {
+    func FailedEncodeClearsStaleSummary() {
         let context = makeTemporaryStorage(encoder: FailingJSONEncoder())
         defer { context.userDefaults.removePersistentDomain(forName: context.suiteName) }
 
