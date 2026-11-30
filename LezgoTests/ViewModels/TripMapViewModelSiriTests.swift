@@ -188,4 +188,26 @@ struct TripMapViewModelSiriTests {
         #expect(answer == "Couldn't save your arrival. Check your connection and try again.")
         #expect(viewModel.manualArrival.errorMessage == nil)
     }
+
+    /// A second command while the first save is on its way must not claim the arrival was saved.
+    @Test func ASecondArrivalCommandNeverClaimsSuccess() async throws {
+        let (viewModel, service) = MakeViewModel()
+        await viewModel.Start()
+        let confirmation = Confirmation()
+        let gate = AlertSaveGate()
+        service.onMarkArrivedStarted = {}
+        service.whileMarkingArrival = { await gate.Hold() }
+
+        let first = Task { await viewModel.ArriveFromSiri(confirmation) }
+        await gate.WaitForSave()
+        #expect(viewModel.manualArrival.isSaving)
+
+        let second = await viewModel.ArriveFromSiri(confirmation)
+        gate.Release()
+        _ = await first.value
+
+        #expect(service.markedArrivals.count == 1)
+        #expect(second == TripAnswers.arrivalFailed)
+        #expect(viewModel.manualArrival.errorMessage == nil)
+    }
 }
