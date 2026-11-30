@@ -47,11 +47,11 @@ final class SetRouteFlowUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(startPointRow.waitForExistence(timeout: 3), "Expected Starting Point element")
 
-        // Add destination button is hidden when destinations is empty
-        let addDestinationButton = app.buttons["Add Destination"]
+        // Add Stop button is hidden when destinations is empty
+        let addStopButton = app.buttons["+ Add Stop"]
         XCTAssertFalse(
-            addDestinationButton.exists,
-            "Expected Add Destination button to be hidden when destinations is empty"
+            addStopButton.exists,
+            "Expected + Add Stop button to be hidden when destinations is empty"
         )
     }
 
