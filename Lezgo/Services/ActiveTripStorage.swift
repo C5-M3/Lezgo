@@ -31,7 +31,10 @@ final class UserDefaultsActiveTripStorage: ActiveTripStorage, @unchecked Sendabl
     }
 
     func SaveActiveTrip(_ summary: ActiveTripSummary) {
-        guard let data = try? encoder.encode(summary) else { return }
+        guard let data = try? encoder.encode(summary) else {
+            ClearActiveTrip()
+            return
+        }
         userDefaults.set(data, forKey: storageKey)
     }
 
