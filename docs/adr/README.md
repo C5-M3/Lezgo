@@ -35,19 +35,20 @@ AGENTS.md holds the day-to-day rules; these records hold the reasons behind them
 | [0018](0018-DebugToolsInTheirOwnFolder.md) | Debug tools in their own folder | Accepted | 2026-10-27 |
 | [0019](0019-SmallTypesStayWithTheirOwner.md) | Small helper types stay with the type that uses them | Accepted | 2026-10-27 |
 | [0020](0020-UniversalInviteLinkOnNetlify.md) | Universal invite link on a free Netlify site | Superseded by 0036 | 2026-10-30 |
-| [0021](0021-OneCarPerPhone.md) | One car per phone, not per iCloud account | Proposed | 2026-10-31 |
-| [0022](0022-CustomTripMapControls.md) | Custom trip map cards instead of Apple's sheet and glass | Proposed | 2026-11-05 |
+| [0021](0021-OneCarPerPhone.md) | One car per phone, not per iCloud account | Accepted | 2026-10-31 |
+| [0022](0022-CustomTripMapControls.md) | Custom trip map cards instead of Apple's sheet and glass | Accepted | 2026-11-05 |
 | [0023](0023-CarPlayMirrorsTheTripMap.md) | CarPlay mirrors the trip map with Apple's templates | Accepted | 2026-11-07 |
-| [0024](0024-VoiceGuidanceAndAlertSounds.md) | Voice guidance and alert sounds on the trip map | Proposed | 2026-11-09 |
+| [0024](0024-VoiceGuidanceAndAlertSounds.md) | Voice guidance and alert sounds on the trip map | Accepted | 2026-11-09 |
 | [0025](0025-OneCustomAlertForTheWholeApp.md) | One custom alert for the whole app | Accepted | 2026-11-09 |
-| [0026](0026-ManualPromotionWorkflow.md) | Manual workflow that promotes trunk branches without a pull request | Proposed | 2026-11-10 |
+| [0026](0026-ManualPromotionWorkflow.md) | Manual workflow that promotes trunk branches without a pull request | Accepted | 2026-11-10 |
 | [0027](0027-ChooseOnMapWithNativeMapKit.md) | Choose on map with native SwiftUI Map and MapKit | Accepted | 2026-11-12 |
-| [0028](0028-LiveActivityInAWidgetExtension.md) | Live Activity for the trip in a widget extension | Proposed | 2026-11-12 |
+| [0028](0028-LiveActivityInAWidgetExtension.md) | Live Activity for the trip in a widget extension | Accepted | 2026-11-12 |
 | [0029](0029-AskForAlwaysLocationWhenTheTripStarts.md) | Ask for "Always" location when the trip starts | Accepted | 2026-11-12 |
-| [0030](0030-SiriWithAppIntents.md) | Siri questions about the trip with App Intents | Proposed | 2026-11-12 |
-| [0031](0031-OneTripPerIcloudAccount.md) | One trip per iCloud account, checked in CloudKit | Proposed | 2026-11-16 |
-| [0032](0032-TintedGlassButtons.md) | Apple's glass for every button, always tinted | Proposed | 2026-11-17 |
-| [0033](0033-OneSetOfSurfaceColours.md) | One set of surface colours, text greys and corner radii | Proposed | 2026-11-17 |
-| [0034](0034-OnTheGoScreenWhileCarPlayIsConnected.md) | The iPhone shows the On the Go list while CarPlay is connected | Proposed | 2026-11-18 |
+| [0030](0030-SiriWithAppIntents.md) | Siri questions about the trip with App Intents | Accepted | 2026-11-12 |
+| [0031](0031-OneTripPerIcloudAccount.md) | One trip per iCloud account, checked in CloudKit | Accepted | 2026-11-16 |
+| [0032](0032-TintedGlassButtons.md) | Apple's glass for every button, always tinted | Accepted | 2026-11-17 |
+| [0033](0033-OneSetOfSurfaceColours.md) | One set of surface colours, text greys and corner radii | Accepted | 2026-11-17 |
+| [0034](0034-OnTheGoScreenWhileCarPlayIsConnected.md) | The iPhone shows the On the Go list while CarPlay is connected | Accepted | 2026-11-18 |
 | [0035](0035-VersionFromThePromoteWorkflow.md) | The app version comes from a release tag that Promote creates | Accepted | 2026-11-19 |
 | [0036](0036-InviteLinkAndWebsiteOnJoinlezgoApp.md) | The invite link and the website live on joinlezgo.app | Accepted | 2026-11-19 |
+| [0037](0037-TripHistoryAndRecapScreen.md) | Trip history and recap screen | Proposed | 2026-11-30 |

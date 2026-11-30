@@ -1,6 +1,6 @@
 # 0021. One car per phone, not per iCloud account
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-10-31
 - Deciders: R, F, O, N
 

@@ -1,6 +1,6 @@
 # 0026. Manual workflow that promotes trunk branches without a pull request
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Deciders: Nathan Sudiara
 

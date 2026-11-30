@@ -1,6 +1,6 @@
 # 0031. One trip per iCloud account, checked in CloudKit
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-16
 - Deciders: R, F, O, N
 

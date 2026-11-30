@@ -101,7 +101,7 @@ If the car's own navigation, or another app, takes over, Lezgo's turn-by-turn gu
 
 ### Not in scope (no lo-fi, not in the app statement)
 
-Trip recap, trip history, SOS button, prolonged-stop alerts, vibration, "Cancel Trip" menu item.
+SOS button, prolonged-stop alerts, vibration, "Cancel Trip" menu item.
 
 ---
 
@@ -853,7 +853,6 @@ Feature: Drive together
 - When the trip ends, every member sees "The leader ended the trip." and returns to Home within 2 seconds. Members who are offline get it when they reconnect.
 - Leaving or ending stops location sharing and removes the trip from the device.
 - If the last member leaves, the leader stays in the trip and can still exit or end it.
-- There is no recap screen.
 
 **Needs lo-fi**
 - `LEADER EXIT POP UP ALERT CONFIRM` ("Exit the room and set a new leader?") must change to the end-for-everyone warning above.
@@ -1156,3 +1155,74 @@ Feature: Ask Siri about the trip
 | Questions | Derived | read from the open trip map; nothing is saved |
 | Mute / Unmute | Device | the trip map's mute setting (ADR 0024) |
 | I've arrived | `Participant` | `arrivedAtWaypointID: destination.id`, as in US-07 |
+
+---
+
+## Trip history / recap (supporting screen, not a user story)
+
+This section documents a screen that already ships, not a new user story. It has no US ID and no row in the Stories table because there is no new story to turn into a parent issue: the decision to keep the recap is recorded in [ADR 0037](../docs/adr/0037-TripHistoryAndRecapScreen.md) (issue #418), and the copy below is the copy in `Lezgo/Resources/Localizable.xcstrings`.
+
+**Needs lo-fi:** no lo-fi screen for the recap has been attached to an issue yet.
+
+### Rules
+
+- Home has a "Trip History" button that opens the recap as a full-screen cover; "Back to Home" closes it.
+- The list shows ended and cancelled trips with a route thumbnail, destination, date, avatars and "N people · N km". "Search" matches destination name or date; the sort menu offers "Newest First" and "Oldest First".
+- With no history the list says "No Past Trips" · "Completed trips will appear here."; a search with no match says "No Trips Found" · "Try searching with a different destination name."
+- If fetching fails and there is no cached history, the list says "Unable to Load Trips" · "Failed to retrieve trip history from iCloud." with "Retry".
+- Tapping a trip opens its detail: route map, "Overview" with "Time Spent" and "Total Distance", and "Participants".
+- "Share Trip Recap" opens a carousel of recap cards. A card can be shared or saved to Photos. Saving asks for add-only Photos access the first time and changes no trip data; refusing it leaves the trip as it was. If a picture cannot be made, "Couldn't make the picture" · "Check your connection and try again." with "OK".
+
+### Copy
+
+| Key | Where |
+| --- | --- |
+| `Trip History` | Home button and recap screen title |
+| `Share Trip Recap` | Detail view's share button |
+| `Time Spent` | Detail view's overview figure |
+| `Total Distance` | Detail view's overview figure |
+
+### Acceptance criteria
+
+```gherkin
+Feature: Trip history and recap
+
+  Scenario: No ended or cancelled trips
+    Given no ended or cancelled trip is available on this phone
+    When I open "Trip History" from Home
+    Then I see "No Past Trips" and "Completed trips will appear here."
+
+  Scenario: Search by destination and sort
+    Given one ended trip to Surabaya and one to Bandung, with different dates
+    When I search "Surabaya"
+    Then only the trip to Surabaya is listed
+    When I choose "Oldest First"
+    Then the listed trips run from oldest to newest
+
+  Scenario: Search by date
+    Given one ended trip dated "12 November 2026" and one dated "10 November 2026"
+    When I search "12 November 2026"
+    Then only the trip dated "12 November 2026" is listed
+
+  Scenario: Detail and recap cards
+    Given an ended trip is listed
+    When I tap its card
+    Then I see the route, "Time Spent", "Total Distance" and the participants
+    When I tap "Share Trip Recap"
+    Then I see recap cards I can share or save
+
+  Scenario: Save a card to Photos
+    Given the recap card carousel is open
+    When I tap "Save" and allow adding photos
+    Then the selected card is saved to Photos
+    When I tap "Save" and do not allow adding photos
+    Then no card is saved and the ended trip is unchanged
+```
+
+### Data
+
+| Action | Entity | Effect |
+| --- | --- | --- |
+| Read | Derived from `Trip`, `Waypoint`, `Route`, `Participant` | one recap per ended or cancelled trip: destination, date, distance from the route polyline, duration, stops, start point and participants with their avatars |
+| Offline fallback | Device | `UserDefaults` key `trip_recaps_history` caches the last fetched recaps; CloudKit stays the source |
+| Save card | Device | add-only Photos access; no trip or participant record is written |

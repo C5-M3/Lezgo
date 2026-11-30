@@ -1,6 +1,6 @@
 # 0028. Live Activity for the trip in a widget extension
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-12
 - Deciders: N
 

@@ -1,8 +1,8 @@
 # 0032. Apple's glass for every button, always tinted
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-17
-- Deciders: The team (to be confirmed in review)
+- Deciders: The team, approved by O in issue #419 (2026-11-29)
 
 ## Context
 
