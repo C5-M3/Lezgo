@@ -289,6 +289,15 @@ extension DraftTripViewModel {
         )
     }
 
+    /// A saved trip that still has a route but no endpoints, so a directions result cannot arrive (audit #416).
+    /// Debug-only: it exercises the state where the card must not show an invented duration.
+    static var sampleWithoutRouteEndpoints: DraftTripViewModel {
+        let viewModel = sample
+        viewModel.summary.startCoordinate = nil
+        viewModel.summary.destinationCoordinate = nil
+        return viewModel
+    }
+
     /// The saved-trip prompt with the leave error already on screen, for the debug screen and previews.
     static var sampleWithLeaveError: DraftTripViewModel {
         let viewModel = sample

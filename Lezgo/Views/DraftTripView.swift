@@ -20,7 +20,8 @@ struct DraftTripView: View {
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var bottomContentHeight: CGFloat = 390
     @State private var primaryCoordinates: [CLLocationCoordinate2D] = []
-    @State private var primaryDurationText: String = "37 min"
+    /// Nil until a saved duration or a successful directions result arrives. Never show a fabricated travel time.
+    @State private var primaryDurationText: String?
 
     private var primaryBadgeCoordinate: CLLocationCoordinate2D? {
         guard !primaryCoordinates.isEmpty else { return nil }
@@ -40,9 +41,7 @@ struct DraftTripView: View {
         self.onTripEnded = onTripEnded
         let coords = viewModel.routeCoordinates.map(\.locationCoordinate)
         _primaryCoordinates = State(initialValue: coords)
-        if let duration = viewModel.durationText {
-            _primaryDurationText = State(initialValue: duration)
-        }
+        _primaryDurationText = State(initialValue: viewModel.durationText)
     }
 
     var body: some View {
@@ -133,9 +132,7 @@ struct DraftTripView: View {
                 )
             }
             .onChange(of: viewModel.durationText) { _, newDuration in
-                if let newDuration {
-                    primaryDurationText = newDuration
-                }
+                primaryDurationText = newDuration
             }
             .onChange(of: geometry.size) { _, newSize in
                 updateCamera(
@@ -200,9 +197,7 @@ struct DraftTripView: View {
             primaryCoordinates = [start, dest]
         }
 
-        if let duration = viewModel.durationText {
-            primaryDurationText = duration
-        }
+        primaryDurationText = viewModel.durationText
     }
 
     private func fetchLiveRoutes() async {
@@ -231,7 +226,7 @@ struct DraftTripView: View {
             self.primaryCoordinates = primaryCoords
             self.primaryDurationText = "\(primaryMin) min"
         } catch {
-            // Keep default routes if directions query fails
+            // Without a directions result there is no travel time to show.
         }
     }
 
@@ -255,7 +250,7 @@ struct DraftTripView: View {
             let primaryMin = max(1, Int(round(fastest.expectedTravelTime / 60)))
             self.primaryDurationText = "\(primaryMin) min"
         } catch {
-            // Keep existing duration text
+            // Without a directions result there is no travel time to show.
         }
     }
 
