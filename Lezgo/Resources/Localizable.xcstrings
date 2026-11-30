@@ -2887,6 +2887,18 @@
         }
       }
     },
+    "tripServiceErrorDuplicateCode" : {
+      "comment" : "Error when a room code belongs to more than one open trip. Retrying the same code cannot help, so this tells the member to ask the leader for a new code (#391).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code is used by more than one open trip. Ask the leader for a new code."
+          }
+        }
+      }
+    },
     "tripServiceErrorNameAlreadyUsed" : {
       "comment" : "Error when a name is already used by another car in the trip (US-04, US-02).",
       "extractionState" : "manual",

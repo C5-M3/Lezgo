@@ -60,6 +60,40 @@ extension LiveTripServiceTests {
         }
     }
 
+    /// LIMITATION (#391): `.ifServerRecordUnchanged` guards a record by ID only, so it cannot make `roomCode`
+    /// unique, and CloudKit's query index can lag behind a save. A duplicate open trip that landed after the index
+    /// snapshot is invisible to `JoinTrip`, which joins the one trip it can see instead of reporting `.conflict`.
+    /// This pins the current behaviour: the race is mitigated at join time, not closed at create time.
+    @Test func JoinSeesOneOpenTripWhileADuplicateIsNotYetIndexed() async throws {
+        let first = try await Phone("_agus0001", makeRoomCode: { "111111" })
+            .CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let original = first.state.trip
+
+        server.FreezeQueryIndex()
+        let duplicate = Trip(
+            id: UUID(),
+            roomCode: original.roomCode,
+            status: original.status,
+            leaderParticipantID: original.leaderParticipantID,
+            currentWaypointIndex: original.currentWaypointIndex,
+            routeVersion: original.routeVersion,
+            createdAt: original.createdAt,
+            startedAt: original.startedAt,
+            endedAt: original.endedAt
+        )
+        try server.Save(TripRecordMapper.MakeRecord(duplicate), savePolicy: .allKeys)
+
+        // The join query sees only the first trip, so it joins that group rather than refusing an ambiguous code.
+        let joined = try await Phone("_citra42C").JoinTrip(roomCode: "111111", profile: nil)
+        #expect(joined.state.trip.id == original.id)
+
+        // Once the index catches up, both open trips are visible and the same code is correctly refused.
+        server.CatchUpQueryIndex()
+        await #expect(throws: TripServiceError.conflict) {
+            try await Phone("_budi7F3A").JoinTrip(roomCode: "111111", profile: nil)
+        }
+    }
+
     /// A conflicting code claim must not leave the losing trip behind (#391).
     @Test func CreateTripRegeneratesTheCodeWhenTheConditionalSaveConflicts() async throws {
         var codes = ["111111", "222222"]

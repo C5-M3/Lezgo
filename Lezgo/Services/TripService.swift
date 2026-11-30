@@ -20,7 +20,9 @@ protocol TripService {
     // MARK: Create, join and read
 
     /// Creates a trip in `LOBBY` with a new 6-digit room code, the plan as route version 1, and the caller as leader.
-    /// - Throws: `.alreadyInTrip` when this iCloud account is in another open trip (ADR 0031).
+    /// - Throws: `.alreadyInTrip` when this iCloud account is in another open trip (ADR 0031), `.conflict` when
+    ///   a code could not be claimed after the retries. The conditional save only checks one record ID, so a
+    ///   simultaneous create can still leave two open trips with the same code; see `CloudKit/TripSync.md` (#391).
     /// - Parameter profile: the leader's name and car; `nil` uses "Member" plus the end of the iCloud user ID.
     func CreateTrip(plan: TripPlan, profile: ParticipantProfile?) async throws -> TripSession
 

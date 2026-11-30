@@ -125,7 +125,7 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 
 | Operation | Who | Effect | Typical errors |
 | --- | --- | --- | --- |
-| `CreateTrip(plan:profile:)` | Leader | A trip in `LOBBY` with a unique 6-digit room code, route version 1, and the caller as leader | `notAllowed` (invalid plan), `notSignedInToICloud`, `alreadyInTrip`, `conflict` (no code could be claimed) |
+| `CreateTrip(plan:profile:)` | Leader | A trip in `LOBBY` with a 6-digit room code (not guaranteed unique — see the limitation below), route version 1, and the caller as leader | `notAllowed` (invalid plan), `notSignedInToICloud`, `alreadyInTrip`, `conflict` (no code could be claimed) |
 | `JoinTrip(roomCode:profile:)` | Member | Joins as a member; joining again, even from another phone of the account, returns the same participant and takes the account's place over | `notFound` (wrong code), `tripEnded`, `conflict` (several open trips share the code), `alreadyInTrip` |
 | `MyTrip()` | Anyone | The open trip this iCloud account is in, with its participant; `nil` for none. Decides Home or Draft Trip when the app opens | `notSignedInToICloud` |
 | `ResumeTrip(tripID:participantID:)` | Member or leader | "Continue" on Draft Trip: takes the account's place back without adding a car | `notFound` (trip gone or removed), `tripEnded`, `alreadyInTrip` |
@@ -152,6 +152,8 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 
 **`replacing` in `SetLeader`:** a *conditional save*. When two members pick a new leader at the same moment (the leader-offline case in US-06), the first wins and the second gets `.conflict`.
 
+**Room codes are not unique (#391) — a known limitation.** `.ifServerRecordUnchanged` compares one record ID with the version this phone read; it does **not** enforce uniqueness of `roomCode`. `CreateTrip` looks for a free code first and, when its own conditional save conflicts, deletes that attempt's records and retries with another code. That mitigates the common case but does not close the race: `IsRoomCodeInUse` and `JoinTrip` read through CloudKit's query index, which can **lag behind a save**. Two phones creating at the same moment can both see a code as free, then both save their trip under different record IDs (so neither record conflicts), leaving **two open trips with the same code**. `JoinTrip` refuses an ambiguous code once both trips are indexed, but while the index still shows only one it joins that group instead. A regression test pins this behaviour (`LiveTripServiceTests.JoinSeesOneOpenTripWhileADuplicateIsNotYetIndexed`). Making the code truly unique would need a schema rule or a server-side claim; neither is part of this release, so do not describe #391 as fully fixed.
+
 ---
 
 ## 4. TripServiceError
@@ -168,6 +170,8 @@ File: `Lezgo/Services/TripServiceError.swift`. Every case has a `message` from t
 | `.notAllowed` | "You can't do this in this trip." | new, needs a copy check |
 
 CloudKit errors are translated into these cases (section 7.6), so screens never see `CKError`.
+
+`JoinTrip` reuses `.conflict` for a different problem: one room code belongs to several open trips (#391). The join dialog and Siri then say "This code is used by more than one open trip. Ask the leader for a new code." (`.tripServiceErrorDuplicateCode`), because retrying the same code cannot help; the generic message above is for two phones changing the same thing at once.
 
 ---
 
@@ -565,6 +569,7 @@ try await tripService.SetLeader(budiID, tripID: tripID, replacing: myParticipant
 | Screens calling `TripService` (Join, Home, Trip Room) | each screen's owner |
 | CloudKit push subscription (optional; polling keeps running in the background while location updates are on) | #83 |
 | Copy check for the four new error messages | section 4 |
+| Make room codes unique at create time (a schema rule or a server-side claim) instead of guarding at join time | #391; limitation in section 3 |
 
 ---
 

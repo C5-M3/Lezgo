@@ -113,6 +113,10 @@ final class JoinTripViewModel {
                 errorMessage = String(localized: .tripServiceErrorNotFound)
             case .tripEnded:
                 errorMessage = String(localized: .tripServiceErrorTripEnded)
+            case .conflict:
+                // Here `.conflict` means one code belongs to several open trips (#391). Retrying the same code
+                // cannot help, so Siri and the join dialog both use the contextual copy instead of the generic one.
+                errorMessage = String(localized: .tripServiceErrorDuplicateCode)
             default:
                 errorMessage = String(localized: error.message)
             }

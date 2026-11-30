@@ -10,6 +10,11 @@ extension LiveTripService {
     /// Creates a trip in `LOBBY` with a fresh room code and this phone's account as leader. The conditional save
     /// claims the code; a conflicting attempt is removed before trying again with a different one (#391). A failed
     /// seat claim is settled by the live seat so a trip that did commit is kept (review r3-3).
+    ///
+    /// - Note: This is a mitigation, not a uniqueness rule. `.ifServerRecordUnchanged` only checks this trip's own
+    ///   record ID, and the room-code query index can lag behind a save, so two phones creating at the same moment
+    ///   can still leave two open trips with the same code. `JoinTrip` refuses an ambiguous code once both are
+    ///   indexed; see `CloudKit/TripSync.md`.
     func CreateTrip(plan: TripPlan, profile: ParticipantProfile?) async throws -> TripSession {
         try await Run {
             guard plan.isValid else { throw TripServiceError.notAllowed }
