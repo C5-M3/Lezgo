@@ -19,7 +19,8 @@ final class CarPlayTripMapTemplate: NSObject {
     let viewModel: CarPlayTripViewModel
     private weak var interfaceController: CPInterfaceController?
 
-    private var navigationSession: CPNavigationSession?
+    private var navigationSession: (any CarPlayNavigationSession)?
+    private let sessionFactory: ((CPTrip) -> any CarPlayNavigationSession)?
     private var navigationTrip: CPTrip?
     /// The maneuver on the guidance panel, to update its distance instead of replacing it.
     private var shownManeuver: (maneuver: CarPlayTripViewModel.Maneuver, template: CPManeuver)?
@@ -44,11 +45,12 @@ final class CarPlayTripMapTemplate: NSObject {
     /// The `CPMapPanel` on screen. A stored property cannot be limited to iOS 27, where map panels start.
     var shownPanel: NSObject?
 
-    /// Creates the template for a trip. `nil` is only for unit tests, which build the template without a running
-    /// CarPlay scene; production passes the controller from the scene.
-    init(viewModel: CarPlayTripViewModel, interfaceController: CPInterfaceController?) {
+    /// Creates the template; a `nil` controller and a session factory are only for unit tests.
+    init(viewModel: CarPlayTripViewModel, interfaceController: CPInterfaceController?,
+         sessionFactory: ((CPTrip) -> any CarPlayNavigationSession)? = nil) {
         self.viewModel = viewModel
         self.interfaceController = interfaceController
+        self.sessionFactory = sessionFactory
         super.init()
         mapTemplate.mapDelegate = self
         // The dark turn card of the Sketch design, with the yellow arrow.
@@ -143,7 +145,7 @@ extension CarPlayTripMapTemplate {
 // MARK: Guidance
 
 extension CarPlayTripMapTemplate {
-    private func UpdateGuidance() {
+    func UpdateGuidance() {
         let guidance = viewModel.guidance
         guard guidance != .off, guidance != .cancelledByCarPlay else {
             EndGuidance()
@@ -169,13 +171,13 @@ extension CarPlayTripMapTemplate {
         UpdateTripEstimate()
     }
 
-    private func Pause(_ session: CPNavigationSession, for reason: CPNavigationSession.PauseReason) {
+    private func Pause(_ session: any CarPlayNavigationSession, for reason: CPNavigationSession.PauseReason) {
         guard pausedFor != reason else { return }
         pausedFor = reason
         session.pauseTrip(for: reason, description: nil)
     }
 
-    private func StartGuidance() -> CPNavigationSession {
+    private func StartGuidance() -> any CarPlayNavigationSession {
         let coordinate = viewModel.destinationCoordinate
         // Without a destination stop yet, the trip still needs an end; CarPlay only shows its name then.
         let destination = coordinate.map {
@@ -188,7 +190,7 @@ extension CarPlayTripMapTemplate {
             selectionSummaryVariants: []
         )
         let trip = CPTrip(origin: MKMapItem.forCurrentLocation(), destination: destination, routeChoices: [routeChoice])
-        let session = mapTemplate.startNavigationSession(for: trip)
+        let session = sessionFactory?(trip) ?? mapTemplate.startNavigationSession(for: trip)
         navigationTrip = trip
         navigationSession = session
         guidedDestination = coordinate
@@ -197,7 +199,7 @@ extension CarPlayTripMapTemplate {
         return session
     }
 
-    private func ShowManeuver(_ maneuver: CarPlayTripViewModel.Maneuver, in session: CPNavigationSession) {
+    private func ShowManeuver(_ maneuver: CarPlayTripViewModel.Maneuver, in session: any CarPlayNavigationSession) {
         let estimates = CPTravelEstimates(distanceRemaining: RoadDistance(maneuver.distance), timeRemaining: 0)
         // Only the distance changed: CarPlay moves the number without redrawing the turn.
         if let shownManeuver, shownManeuver.maneuver.instructionVariants == maneuver.instructionVariants,
