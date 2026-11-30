@@ -43,12 +43,34 @@ enum SiriLog {
         }
     }
 
+    /// How a fixed step marker reaches Console. Kept in a pure helper that the tests assert, so changing it to
+    /// `.private` (or `.public` in `DynamicPrivacy(for:)`) fails a test even when the sink is replaced.
+    static func StepPrivacy(for step: Step) -> Privacy {
+        .public
+    }
+
+    /// How dynamic text reaches Console. An error or spoken value can carry a room code, so this branch is the one
+    /// that must never become `.public`. Both the note and the tests call this helper.
+    static func DynamicPrivacy(for message: String) -> Privacy {
+        .private
+    }
+
+    /// The privacy the production sink applies to an entry. The sink goes through this instead of reading
+    /// `entry.privacy` directly, so the tests can assert the exact decision production uses.
+    static func SinkPrivacy(for entry: Entry) -> Privacy {
+        switch entry.privacy {
+        case .public: return .public
+        case .private: return .private
+        }
+    }
+
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Lezgo", category: "Siri")
 
     /// The only place that writes to the device log. Production uses the OS logger; tests replace the sink to record
-    /// the exact privacy each note was sent with. There is no second, hand-written "what Console shows" hook.
+    /// the exact privacy each note was sent with. `privacy:` must be a compile-time literal, so it cannot come from a
+    /// helper; the two literals are pinned by `SiriLogTests.ProductionSinkInterpolationsKeepTheirPrivacyLiterals`.
     static var sink: (Entry) -> Void = { entry in
-        switch entry.privacy {
+        switch SinkPrivacy(for: entry) {
         case .public: logger.info("\(entry.text, privacy: .public)")
         case .private: logger.info("\(entry.text)")
         }
@@ -56,12 +78,12 @@ enum SiriLog {
 
     /// One line in the device log. Step markers are fixed text with no room codes, so they stay readable.
     static func Note(_ step: Step) {
-        Emit(Entry(text: step.text, privacy: .public))
+        Emit(Entry(text: step.text, privacy: StepPrivacy(for: step)))
     }
 
     /// Dynamic text is redacted: an error or spoken value can carry a room code.
     static func Note(_ message: String) {
-        Emit(Entry(text: message, privacy: .private))
+        Emit(Entry(text: message, privacy: DynamicPrivacy(for: message)))
     }
 
     private static func Emit(_ entry: Entry) {

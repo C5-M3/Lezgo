@@ -44,6 +44,8 @@ struct SiriLogTests {
         SiriLog.Note(.joinHeard)
 
         #expect(entries.map(\.privacy) == [.private, .private, .private, .public])
+        // The production sink asks the same helper, so its privacy decision is asserted here too.
+        #expect(entries.map { SiriLog.SinkPrivacy(for: $0) } == [.private, .private, .private, .public])
 
         // What Console would show: private entries never hand their text to a test-visible string.
         let visibleLines = entries.map { $0.privacy == .private ? "<private>" : $0.text }
@@ -51,5 +53,30 @@ struct SiriLogTests {
         for text in codeLikeText {
             #expect(visibleLines.contains(text) == false)
         }
+    }
+
+    /// The privacy decisions are pure helpers shared with the production `Note` methods, so flipping either case to
+    /// `.public` fails here even if a test replaces the sink.
+    @Test func PrivacyMappingProtectsDynamicNotesButKeepsStepsReadable() {
+        #expect(SiriLog.StepPrivacy(for: SiriLog.Step.joinHeard) == .public)
+        #expect(SiriLog.DynamicPrivacy(for: "245 245") == .private)
+        #expect(SiriLog.DynamicPrivacy(for: "two four five two four five") == .private)
+        #expect(SiriLog.DynamicPrivacy(for: "Join a trip: failed with 066335") == .private)
+    }
+
+    /// A unit test cannot capture what the OS logger writes to the device log, `OSLogPrivacy` has no equality
+    /// conformance, and the compiler requires `privacy:` to be a literal static member (a helper value is rejected).
+    /// Reading the production source is therefore the deterministic mutation check for those two literals: changing
+    /// either interpolation to `.public` fails this test.
+    @Test func ProductionSinkInterpolationsKeepTheirPrivacyLiterals() throws {
+        let sourceFile = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Lezgo/Intents/SiriLog.swift")
+        let source = try String(contentsOf: sourceFile, encoding: .utf8)
+
+        #expect(source.contains(#"case .public: logger.info("\(entry.text, privacy: .public)")"#))
+        #expect(source.contains(#"case .private: logger.info("\(entry.text)")"#))
     }
 }
