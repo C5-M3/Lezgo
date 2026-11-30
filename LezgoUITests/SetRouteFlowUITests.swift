@@ -56,6 +56,14 @@ final class SetRouteFlowUITests: XCTestCase {
             addStopButton.waitForExistence(timeout: 5),
             "Expected Add Stop button when a stop is planned"
         )
+
+        let addStopButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Add Stop"))
+        XCTAssertEqual(addStopButtons.count, 1, "Expected exactly one Add Stop button")
+
+        let legacyAddStopButton = app.buttons.matching(
+            NSPredicate(format: "label == %@", "+ Add Stop")
+        ).firstMatch
+        XCTAssertFalse(legacyAddStopButton.exists, "Expected the legacy + Add Stop button to be absent")
     }
 
     @MainActor
