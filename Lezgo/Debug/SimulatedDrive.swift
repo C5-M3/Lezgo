@@ -91,8 +91,10 @@ struct SimulatedDrive {
         var waypoints = SampleTrip.plan.waypoints
         var polyline = SampleTrip.plan.polyline
         guard let destinationIndex = waypoints.indices.last, let endIndex = polyline.indices.last else { return }
+        // On the last leg, not at its end: `Beside` takes its direction from the point 10 m ahead, which would
+        // otherwise clamp to the destination and leave the point where it was.
         let moved = Self.Beside(
-            metresAlongRoute: Self.DistanceAlongRoute(toPointAt: endIndex),
+            metresAlongRoute: max(Self.DistanceAlongRoute(toPointAt: endIndex) - 10, 0),
             sideways: Self.arrivalCardDestinationShift
         )
         waypoints[destinationIndex].coordinate = moved
