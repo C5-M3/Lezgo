@@ -21,7 +21,9 @@ extension InMemoryTripService {
         try ThrowSimulatedFailure()
         guard let state = store.trips[tripID] else { throw TripServiceError.notFound }
         guard state.trip.status.isOpen else { throw TripServiceError.tripEnded }
-        guard state.participants.contains(where: { $0.id == participantID }) else { throw TripServiceError.notFound }
+        // #384: participant IDs are shared with every member, so the account must own the car too.
+        guard let participant = state.participants.first(where: { $0.id == participantID }),
+              participant.userRecordID == userRecordID else { throw TripServiceError.notFound }
         if let seat = store.LiveSeat(forAccount: userRecordID), seat.tripID != tripID {
             throw TripServiceError.alreadyInTrip
         }

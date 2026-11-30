@@ -46,9 +46,9 @@ protocol TripService {
 
     /// Takes this account's place in the trip back on this phone, for "Continue" on Draft Trip (ADR 0031). Unlike
     /// `JoinTrip` it never adds a car: a member who was removed is refused, so Continue cannot undo a removal.
-    /// - Throws: `.notFound` when the trip or this participant is gone, `.tripEnded` for an `ENDED` or `CANCELLED`
-    ///   trip, `.alreadyInTrip` when this account's seat is for another trip, `.seatConflict` when every seat save
-    ///   lost its race.
+    /// - Throws: `.notFound` when the trip or this participant is gone, or the participant belongs to another iCloud
+    ///   account (#384), `.tripEnded` for an `ENDED` or `CANCELLED` trip, `.alreadyInTrip` when this account's seat is
+    ///   for another trip, `.seatConflict` when every seat save lost its race.
     func ResumeTrip(tripID: UUID, participantID: UUID) async throws -> TripSession
 
     /// Returns when another phone of this account has taken this phone's place in the trip, and never returns while
