@@ -135,7 +135,7 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 | `TripUpdates(tripID:)` | Anyone | **A stream:** the trip right away, then on every change | never throws |
 | `StartTrip(tripID:by:)` | Leader | `LOBBY` → `IN_TRIP`, `currentWaypointIndex = 1` | `notAllowed` |
 | `RemoveParticipants(_:tripID:by:)` | Leader | Removes members; the leader cannot remove themselves | `notAllowed` |
-| `SetLeader(_:tripID:replacing:)` | Anyone | Hands over the lead **only if** `replacing` still leads | `conflict`, `notFound` |
+| `SetLeader(_:tripID:replacing:)` | Leader (UI); the service checks no caller / checks `replacing` and the new leader | Hands over the lead **only if** `replacing` still leads; never automatic on the road | `conflict`, `notFound` |
 | `ExitTrip(tripID:participantID:)` | Member | Deletes their participant; the leader must hand over or end instead | `notAllowed` for the leader |
 | `EndTrip(tripID:by:)` | Leader | `LOBBY` → `CANCELLED`, `IN_TRIP` → `ENDED`; ending twice is harmless | `notAllowed` |
 | `UpdateLocation(_:participantID:tripID:)` | Anyone | Position, speed, motion and `lastSeenAt`, about once a second | ignored, not an error, for a member who left |
@@ -150,7 +150,7 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 
 **`by leaderID`:** leader-only operations take the caller's ID and throw `.notAllowed` when that person is not the leader. The public database cannot check roles on the server, so the app checks them (ADR 0014).
 
-**`replacing` in `SetLeader`:** a *conditional save*. When two members pick a new leader at the same moment (the leader-offline case in US-06), the first wins and the second gets `.conflict`.
+**`replacing` in `SetLeader`:** a *conditional save*. Only the leader can hand over, and only in the Trip Room (US-05); the service takes no caller and does not check the caller's role; it checks that `replacing` still leads and that the new leader is a known participant. When two handovers race (e.g. the leader hands over from a second phone on the same account), the first wins and the second gets `.conflict`. It throws `.notFound` when the new leader is unknown and `.tripEnded` when the trip has already ended. The lead never changes automatically on the road, however long the leader is offline (US-05, US-06).
 
 **Room codes are not unique (#391) — a known limitation.** `.ifServerRecordUnchanged` compares one record ID with the version this phone read; it does **not** enforce uniqueness of `roomCode`. `CreateTrip` looks for a free code first and, when its own conditional save conflicts, deletes that attempt's records and retries with another code. That mitigates the common case but does not close the race: `IsRoomCodeInUse` and `JoinTrip` read through CloudKit's query index, which can **lag behind a save**. Two phones creating at the same moment can both see a code as free, then both save their trip under different record IDs (so neither record conflicts), leaving **two open trips with the same code**. `JoinTrip` refuses an ambiguous code once both trips are indexed, but while the index still shows only one it joins that group instead. A regression test pins this behaviour (`LiveTripServiceTests.JoinSeesOneOpenTripWhileADuplicateIsNotYetIndexed`). Making the code truly unique would need a schema rule or a server-side claim; neither is part of this release, so do not describe #391 as fully fixed.
 

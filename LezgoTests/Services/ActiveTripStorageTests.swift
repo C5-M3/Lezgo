@@ -16,14 +16,26 @@ struct ActiveTripStorageTests {
         let storage: UserDefaultsActiveTripStorage
         let userDefaults: UserDefaults
         let suiteName: String
+        let key: String
     }
 
-    private func makeTemporaryStorage() -> StorageContext {
+    private final class FailingJSONEncoder: JSONEncoder, @unchecked Sendable {
+        override nonisolated init() { super.init() }
+
+        override nonisolated func encode<T>(_ value: T) throws -> Data where T: Encodable {
+            throw EncodingError.invalidValue(
+                value,
+                EncodingError.Context(codingPath: [], debugDescription: "Forced encode failure")
+            )
+        }
+    }
+
+    private func makeTemporaryStorage(encoder: JSONEncoder = JSONEncoder()) -> StorageContext {
         let suiteName = "test.suite.\(UUID().uuidString)"
         let userDefaults = UserDefaults(suiteName: suiteName) ?? .standard
         let key = "test_active_trip"
-        let storage = UserDefaultsActiveTripStorage(userDefaults: userDefaults, storageKey: key)
-        return StorageContext(storage: storage, userDefaults: userDefaults, suiteName: suiteName)
+        let storage = UserDefaultsActiveTripStorage(userDefaults: userDefaults, storageKey: key, encoder: encoder)
+        return StorageContext(storage: storage, userDefaults: userDefaults, suiteName: suiteName, key: key)
     }
 
     @Test("Saving and loading active trip summary round-trips successfully")
@@ -56,6 +68,31 @@ struct ActiveTripStorageTests {
         #expect(loaded?.memberNames == ["Nathan", "Mathew"])
         #expect(loaded?.status == .lobby)
         #expect(loaded?.isLeader == true)
+    }
+
+    @Test("Failed encode clears the stale summary without throwing")
+    func FailedEncodeClearsStaleSummary() {
+        let context = makeTemporaryStorage(encoder: FailingJSONEncoder())
+        defer { context.userDefaults.removePersistentDomain(forName: context.suiteName) }
+
+        let summary = ActiveTripSummary(
+            tripID: UUID(),
+            myParticipantID: UUID(),
+            roomCode: "654321",
+            startName: "Universitas Ciputra",
+            destinationName: "Ciputra World",
+            distanceText: "9 km",
+            memberNames: ["Nathan"],
+            status: .lobby,
+            isLeader: true
+        )
+        let seed = UserDefaultsActiveTripStorage(userDefaults: context.userDefaults, storageKey: context.key)
+        seed.SaveActiveTrip(summary)
+        #expect(context.storage.LoadActiveTrip() != nil)
+
+        context.storage.SaveActiveTrip(summary)
+
+        #expect(context.storage.LoadActiveTrip() == nil)
     }
 
     @Test("Clearing active trip removes stored data")

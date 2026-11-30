@@ -77,7 +77,6 @@ protocol TripService {
     func RemoveParticipants(_ participantIDs: [UUID], tripID: UUID, by leaderID: UUID) async throws
 
     /// Makes `newLeaderID` the leader, but only if `expectedLeaderID` still leads (a conditional save).
-    /// Members also call this when the leader has been offline for 5 minutes (US-06).
     /// - Throws: `.conflict` when someone else changed the leader first.
     func SetLeader(_ newLeaderID: UUID, tripID: UUID, replacing expectedLeaderID: UUID) async throws
 
