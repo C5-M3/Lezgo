@@ -51,8 +51,13 @@ struct FormationAlertDetector {
             since: &aheadOfLeaderSince,
             at: car.lastSeenAt
         )
-        if isOffRoute, HasPassedDestination(position, in: state) { return .passedDestination }
-        if isOffRoute { return .offRoute }
+        if isOffRoute, HasPassedDestination(at: coordinate, in: state) { return .passedDestination }
+        // At the end of the road the car is at the destination, not out on the road: let arrival offer "I've Arrived".
+        // Only where that button is available; further out there is no arrival path, so the alert must still show.
+        if isOffRoute,
+           IsPastRouteEnd(at: coordinate, in: state) == false || IsWithinArrivalRadius(coordinate, in: state) == false {
+            return .offRoute
+        }
         if HasPassedNextCheckpoint(position, in: state) { return .passedCheckpoint }
         if isAheadOfLeader { return .aheadOfLeader }
         return .none
@@ -62,6 +67,18 @@ struct FormationAlertDetector {
     /// member behind the leader is measured against the road the leader actually took, not only the route ahead.
     private func Polyline(of state: TripState) -> [Coordinate] {
         state.groupPath
+    }
+
+    /// The route the leader planned, without the footprint: where the destination and its final leg are.
+    private func PlannedPolyline(of state: TripState) -> [Coordinate] {
+        state.route?.polyline ?? state.waypoints.map(\.coordinate)
+    }
+
+    /// Whether "I've Arrived" is available here, so a quiet map leaves the driver a way out. The radius is the same
+    /// one the arrival button uses; beyond it a car projecting onto the end is simply off the road.
+    private func IsWithinArrivalRadius(_ coordinate: Coordinate, in state: TripState) -> Bool {
+        guard let destination = state.destination else { return false }
+        return coordinate.Distance(to: destination.coordinate) <= TripMapManualArrival.maxDistance
     }
 
     /// A member driving the shorter road their phone gave them has not left the route. Such a road starts on the
@@ -93,13 +110,32 @@ struct FormationAlertDetector {
         return position.distanceAlongRoute - checkpointPosition.distanceAlongRoute > Self.passedCheckpointDistance
     }
 
-    /// Every checkpoint is visited and the car's nearest point on the road is its end, more than 100 m behind it.
-    private func HasPassedDestination(_ position: RoutePosition, in state: TripState) -> Bool {
-        let path = Polyline(of: state)
-        guard state.nextCheckpoint == nil, let end = path.last,
-              let endPosition = RoutePosition.Locate(end, on: path) else { return false }
-        return position.distanceAlongRoute >= endPosition.distanceAlongRoute - 1
-            && position.distanceFromRoute > Self.passedDestinationDistance
+    /// The car's nearest point on the planned route is its end: it is at the destination, not somewhere off the
+    /// road. The group path cannot answer this: once the leader turns past the destination, a car beside the end
+    /// projects onto a footprint leg before the path's end.
+    private func IsPastRouteEnd(at coordinate: Coordinate, in state: TripState) -> Bool {
+        let planned = PlannedPolyline(of: state)
+        guard let end = planned.last,
+              let carPosition = RoutePosition.Locate(coordinate, on: planned),
+              let endPosition = RoutePosition.Locate(end, on: planned) else { return false }
+        return carPosition.distanceAlongRoute >= endPosition.distanceAlongRoute - 1
+    }
+
+    /// Every checkpoint is visited and the car has driven more than 100 m beyond the planned route's end on its
+    /// final leg. The end and its bearing come from the planned route, not the group path: the leader's footprint
+    /// repeats the end or runs past it, which leaves the final leg missing or pointing backwards. The car must
+    /// actually project onto that end: on a looping route a car near an earlier leg can still point forward from
+    /// the end. Once it does, lateral distance says nothing about passing it; the bearing and straight distance
+    /// from the end give the part travelled in the road's direction instead.
+    private func HasPassedDestination(at coordinate: Coordinate, in state: TripState) -> Bool {
+        let planned = PlannedPolyline(of: state)
+        guard state.nextCheckpoint == nil, IsPastRouteEnd(at: coordinate, in: state),
+              let end = planned.last,
+              let beforeEnd = planned.dropLast().last(where: { $0 != end }) else { return false }
+        let roadBearing = PathTurns.Bearing(from: beforeEnd, to: end)
+        let bearingToCar = PathTurns.Bearing(from: end, to: coordinate)
+        let forward = coordinate.Distance(to: end) * cos((bearingToCar - roadBearing) * .pi / 180)
+        return forward > Self.passedDestinationDistance
     }
 
     /// An offline leader pauses this alert: their last position says nothing about where they are now.
