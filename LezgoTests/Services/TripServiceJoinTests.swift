@@ -102,6 +102,33 @@ struct TripServiceJoinTests {
         }
     }
 
+    @Test func DuplicateOpenCodesAreReportedAsConflict() async throws {
+        let store = InMemoryTripStore()
+        let agus = InMemoryTripService(
+            store: store, userRecordID: "_agus0001", clock: { TripFixtures.now }, makeRoomCode: { "111111" }
+        )
+        let created = try await agus.CreateTrip(plan: TripPlanFixtures.tunjunganToPakuwon, profile: nil)
+        let original = created.state.trip
+        var duplicate = created.state
+        duplicate.trip = Trip(
+            id: UUID(),
+            roomCode: original.roomCode,
+            status: original.status,
+            leaderParticipantID: original.leaderParticipantID,
+            currentWaypointIndex: original.currentWaypointIndex,
+            routeVersion: original.routeVersion,
+            createdAt: original.createdAt,
+            startedAt: original.startedAt,
+            endedAt: original.endedAt
+        )
+        store.Save(duplicate)
+        let budi = InMemoryTripService(store: store, userRecordID: "_budi7F3A", clock: { TripFixtures.now })
+
+        await #expect(throws: TripServiceError.conflict) {
+            try await budi.JoinTrip(roomCode: "111111", profile: nil)
+        }
+    }
+
     @Test(arguments: TripPhones.Kind.allCases)
     func FetchReturnsTheTripAsItIsNow(kind: TripPhones.Kind) async throws {
         let phones = TripPhones(kind)
