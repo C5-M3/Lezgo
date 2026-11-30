@@ -146,7 +146,7 @@ extension RoutePlanCard {
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
 
-                Text("Add Destination")
+                Text("+ Add Stop")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color(.brandYellow))
 
