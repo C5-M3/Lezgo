@@ -22,10 +22,17 @@ struct TripMapCheckpointProgress {
     mutating func Update(_ state: TripState, leaderCoordinate: Coordinate) -> Int? {
         let drive = [previousCoordinate ?? leaderCoordinate, leaderCoordinate]
         previousCoordinate = leaderCoordinate
-        guard let checkpoint = state.nextCheckpoint,
-              let position = RoutePosition.Locate(checkpoint.coordinate, on: drive),
-              position.distanceFromRoute <= TripMapArrival.radius else { return nil }
-        let request = Request(routeVersion: state.trip.routeVersion, waypointIndex: checkpoint.orderIndex + 1)
+        let currentWaypointIndex = state.trip.currentWaypointIndex
+        let crossed = state.waypoints
+            .filter { $0.kind == .checkpoint && $0.IsVisited(currentWaypointIndex: currentWaypointIndex) == false }
+            .sorted { $0.orderIndex < $1.orderIndex }
+            .compactMap { checkpoint -> Int? in
+                guard let position = RoutePosition.Locate(checkpoint.coordinate, on: drive),
+                      position.distanceFromRoute <= TripMapArrival.radius else { return nil }
+                return checkpoint.orderIndex + 1
+            }
+        guard let waypointIndex = crossed.last else { return nil }
+        let request = Request(routeVersion: state.trip.routeVersion, waypointIndex: waypointIndex)
         guard request != requested else { return nil }
         requested = request
         return request.waypointIndex
