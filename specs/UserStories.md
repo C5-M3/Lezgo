@@ -101,7 +101,7 @@ If the car's own navigation, or another app, takes over, Lezgo's turn-by-turn gu
 
 ### Not in scope (no lo-fi, not in the app statement)
 
-Trip recap, trip history, SOS button, prolonged-stop alerts, vibration, "Cancel Trip" menu item.
+SOS button, prolonged-stop alerts, vibration, "Cancel Trip" menu item.
 
 ---
 
@@ -853,7 +853,7 @@ Feature: Drive together
 - When the trip ends, every member sees "The leader ended the trip." and returns to Home within 2 seconds. Members who are offline get it when they reconnect.
 - Leaving or ending stops location sharing and removes the trip from the device.
 - If the last member leaves, the leader stays in the trip and can still exit or end it.
-- There is no recap screen.
+- Finished trips are available from Home as **Trip History / recap**: a searchable list with newest/oldest sort, a detail view with the route, participants, distance and stops, and shareable recap cards ([ADR 0037](../docs/adr/0037-TripHistoryAndRecapScreen.md)).
 
 **Needs lo-fi**
 - `LEADER EXIT POP UP ALERT CONFIRM` ("Exit the room and set a new leader?") must change to the end-for-everyone warning above.
