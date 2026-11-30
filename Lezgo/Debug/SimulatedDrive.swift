@@ -19,6 +19,8 @@ struct SimulatedDrive {
     static let metresPerSecond = 11.0
     private static let budiStopSecond = 8
     private static let routeChangeSecond = 6
+    private static let arrivalCardDisappearsAfterTicks = 3
+    private static let arrivalCardDestinationShift = 300.0
 
     let tripService: any TripService
     /// How far into the drive to start, in seconds; a large value starts with the cars at the destination.
@@ -32,6 +34,8 @@ struct SimulatedDrive {
     var agusIsOffline = false
     /// After 6 seconds Agus gets a new route, with the same stops or another destination.
     var agusChangesRoute: RouteChange?
+    /// After three ticks the destination moves 300 m away, so the arrival card goes away (#403).
+    var arrivalCardDisappears = false
 
     /// How the simulated leader changes the route.
     enum RouteChange {
@@ -41,6 +45,7 @@ struct SimulatedDrive {
     /// Moves the cars until the task is cancelled.
     func Run() async {
         var second = startSecond
+        var ticks = 0
         while Task.isCancelled == false {
             let agusDistance = 400 + Double(second) * Self.metresPerSecond
             await Move(
@@ -63,6 +68,8 @@ struct SimulatedDrive {
             if agusDistance >= Self.DistanceAlongRoute(toPointAt: SampleTrip.checkpointRouteIndex) {
                 try? await tripService.AdvanceCheckpoint(to: 2, tripID: SampleTrip.tripID, by: SampleTrip.agusID)
             }
+            ticks += 1
+            if arrivalCardDisappears, ticks == Self.arrivalCardDisappearsAfterTicks { await MoveDestinationAway() }
             second += 1
             try? await Task.sleep(for: interval)
         }
@@ -75,6 +82,22 @@ struct SimulatedDrive {
             waypoints[last].name = "Pakuwon city mall"
         }
         let plan = TripPlan(waypoints: waypoints, polyline: SampleTrip.plan.polyline)
+        try? await tripService.SaveRoute(plan, tripID: SampleTrip.tripID, by: SampleTrip.agusID)
+    }
+
+    /// Saves the sample route with its destination point 300 m to the side, so the car at the old point is no longer
+    /// there and the arrival card disappears.
+    private func MoveDestinationAway() async {
+        var waypoints = SampleTrip.plan.waypoints
+        var polyline = SampleTrip.plan.polyline
+        guard let destinationIndex = waypoints.indices.last, let endIndex = polyline.indices.last else { return }
+        let moved = Self.Beside(
+            metresAlongRoute: Self.DistanceAlongRoute(toPointAt: endIndex),
+            sideways: Self.arrivalCardDestinationShift
+        )
+        waypoints[destinationIndex].coordinate = moved
+        polyline[endIndex] = moved
+        let plan = TripPlan(waypoints: waypoints, polyline: polyline)
         try? await tripService.SaveRoute(plan, tripID: SampleTrip.tripID, by: SampleTrip.agusID)
     }
 

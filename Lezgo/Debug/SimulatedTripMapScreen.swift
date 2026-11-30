@@ -25,6 +25,8 @@ struct SimulatedTripMapScreen: View {
     let carPlayConnected: Bool
     /// The leader started the trip alone (US-05, "Leader alone"): every member is removed before the drive.
     let isAlone: Bool
+    /// After arriving, the destination moves away so the arrival card and its open sheet go away (#403).
+    let arrivalCardDisappears: Bool
     @State private var tripService: InMemoryTripService
 
     init(
@@ -35,7 +37,8 @@ struct SimulatedTripMapScreen: View {
         agusIsOffline: Bool = false,
         agusChangesRoute: SimulatedDrive.RouteChange? = nil,
         carPlayConnected: Bool = false,
-        isAlone: Bool = false
+        isAlone: Bool = false,
+        arrivalCardDisappears: Bool = false
     ) {
         self.myParticipantID = myParticipantID
         self.startSecond = startSecond
@@ -45,6 +48,7 @@ struct SimulatedTripMapScreen: View {
         self.agusChangesRoute = agusChangesRoute
         self.carPlayConnected = carPlayConnected
         self.isAlone = isAlone
+        self.arrivalCardDisappears = arrivalCardDisappears
         _tripService = State(initialValue: SampleTrip.Service(status: .inTrip, me: myParticipantID))
     }
 
@@ -57,10 +61,13 @@ struct SimulatedTripMapScreen: View {
             await SimulatedDrive(
                 tripService: tripService,
                 startSecond: startSecond,
+                // Leave time to see the open sheet before the arrival card goes away in the UI test.
+                interval: arrivalCardDisappears ? .seconds(3) : .seconds(1),
                 budiLeavesRoute: budiLeavesRoute,
                 budiStops: budiStops,
                 agusIsOffline: agusIsOffline,
-                agusChangesRoute: agusChangesRoute
+                agusChangesRoute: agusChangesRoute,
+                arrivalCardDisappears: arrivalCardDisappears
             ).Run()
         }
     }
