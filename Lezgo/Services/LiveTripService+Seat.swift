@@ -25,7 +25,9 @@ extension LiveTripService {
         try await Run {
             let state = try await reader.LoadState(tripID: tripID)
             guard state.trip.status.isOpen else { throw TripServiceError.tripEnded }
-            guard state.participants.contains(where: { $0.id == participantID }) else {
+            // #384: participant IDs are shared with every member, so the account must own the car too.
+            guard let participant = state.participants.first(where: { $0.id == participantID }),
+                  participant.userRecordID == (try await UserRecordName()) else {
                 throw TripServiceError.notFound
             }
             try await ClaimSeat(tripID: tripID, participantID: participantID)
