@@ -135,4 +135,47 @@ struct TripMapViewModelManualArrivalTests {
         #expect(viewModel.manualArrival.errorMessage == nil)
         #expect(viewModel.canMarkArrived)
     }
+
+    // MARK: The save result
+
+    @Test func ConfirmSavesReturnsSaved() async throws {
+        let (viewModel, _) = MakeViewModel(budiMetres: 200)
+        await viewModel.Start()
+        viewModel.RequestMarkArrived()
+        let confirmation = try #require(viewModel.manualArrival.confirmation)
+
+        let result = await viewModel.manualArrival.Confirm(confirmation)
+
+        #expect(result == .saved)
+    }
+
+    @Test func FailedConfirmReturnsFailed() async throws {
+        let (viewModel, service) = MakeViewModel(budiMetres: 200)
+        service.nextMarkArrivedFailure = .noNetwork
+        await viewModel.Start()
+        viewModel.RequestMarkArrived()
+        let confirmation = try #require(viewModel.manualArrival.confirmation)
+
+        let result = await viewModel.manualArrival.Confirm(confirmation)
+
+        #expect(result == .failed(String(localized: TripServiceError.noNetwork.message)))
+    }
+
+    @Test func ConfirmWhileSavingReturnsBusy() async throws {
+        let (viewModel, service) = MakeViewModel(budiMetres: 200)
+        await viewModel.Start()
+        viewModel.RequestMarkArrived()
+        let confirmation = try #require(viewModel.manualArrival.confirmation)
+        let gate = AlertSaveGate()
+        service.whileMarkingArrival = { await gate.Hold() }
+
+        let first = Task { await viewModel.manualArrival.Confirm(confirmation) }
+        await gate.WaitForSave()
+        let second = await viewModel.manualArrival.Confirm(confirmation)
+        gate.Release()
+        _ = await first.value
+
+        #expect(second == .busy)
+        #expect(service.markedArrivals.count == 1)
+    }
 }

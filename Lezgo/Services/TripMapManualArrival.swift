@@ -23,6 +23,13 @@ final class TripMapManualArrival {
         let distance: Measurement<UnitLength>
     }
 
+    /// Whether the arrival was really saved, so a caller such as Siri never claims success too early.
+    enum ConfirmResult: Equatable {
+        case saved
+        case busy
+        case failed(String)
+    }
+
     /// How close to the destination's point the button shows, in metres.
     static let maxDistance = 1_000.0
     /// The distance in the question is rounded to this, in metres: GPS is not more precise than that.
@@ -70,8 +77,9 @@ final class TripMapManualArrival {
     /// "I've Arrived" in the question: saves it, and every phone counts this car as arrived with its next update.
     ///
     /// The view passes the confirmation it showed, because the dialog closes before the task that calls this runs.
-    func Confirm(_ confirmation: Confirmation) async {
-        guard isSaving == false else { return }
+    /// Returns whether the save happened, so a second command while one is saving is not mistaken for success.
+    func Confirm(_ confirmation: Confirmation) async -> ConfirmResult {
+        guard isSaving == false else { return .busy }
         isSaving = true
         defer { isSaving = false }
         self.confirmation = nil
@@ -82,8 +90,11 @@ final class TripMapManualArrival {
                 tripID: tripID
             )
             errorMessage = nil
+            return .saved
         } catch {
-            errorMessage = String(localized: TripServiceError(cloudKitError: error).message)
+            let message = String(localized: TripServiceError(cloudKitError: error).message)
+            errorMessage = message
+            return .failed(message)
         }
     }
 

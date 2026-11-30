@@ -35,10 +35,12 @@ extension TripMapViewModel {
     }
 
     /// "I've arrived in Lezgo", after the driver said yes: saves it like the button does and says what happens next.
-    /// A failed save is spoken, so the map does not also keep a message about it.
+    /// A failed or busy save is spoken, so the map does not also keep a message about it.
     func ArriveFromSiri(_ confirmation: TripMapManualArrival.Confirmation) async -> String {
-        await manualArrival.Confirm(confirmation)
-        guard manualArrival.errorMessage == nil else {
+        switch await manualArrival.Confirm(confirmation) {
+        case .saved:
+            break
+        case .busy, .failed:
             manualArrival.DismissError()
             return TripAnswers.arrivalFailed
         }
