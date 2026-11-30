@@ -34,7 +34,8 @@ enum TripActivityContent {
     static func State(_ input: Input) -> TripActivityAttributes.ContentState {
         let road = Road(input.route)
         let leg = CurrentLeg(input)
-        let robots = Robots(input, leg: leg, on: road)
+        let bounds = LegBounds(leg, on: road)
+        let robots = Robots(input, bounds: bounds, on: road)
         let stage: TripActivityAttributes.Stage = input.arrivalCard != nil ? .arrived
             : input.guidance == nil ? .loading : .driving
         let timeToStop = stage == .driving
@@ -50,7 +51,7 @@ enum TripActivityContent {
             legStartLabel: LegStartLabel(input, leg: leg),
             legEndLabel: LegEndLabel(leg),
             robots: robots,
-            reached: robots.map(\.progress).max() ?? 0,
+            reached: Reached(input, bounds: bounds, on: road),
             myColor: input.cars.first { $0.isMe }.map { RobotColor($0.carColor) } ?? .yellow
         )
     }
@@ -125,19 +126,42 @@ enum TripActivityContent {
             : time.formatted(.time(pattern: .hourMinute))
     }
 
-    /// Every car at its place along the leg; this phone's car and the leader stay when there are too many.
-    private static func Robots(_ input: Input, leg: Leg, on road: Road) -> [TripActivityAttributes.Robot] {
+    /// Where the current leg starts and how long it is, in metres along the route.
+    private static func LegBounds(_ leg: Leg, on road: Road) -> (start: Double, length: Double) {
         let start = leg.from.map { road.Along($0.coordinate) } ?? 0
         let end = leg.to.map { road.Along($0.coordinate) } ?? road.length
-        let length = end - start
+        return (start, end - start)
+    }
+
+    /// A car's place along the leg, clamped to the road drawn on the Lock Screen.
+    private static func Progress(of car: TripMapCarPin, start: Double, length: Double, on road: Road) -> Double {
+        let progress = length > 0 ? (road.Along(car.coordinate) - start) / length : 0
+        return min(max(progress, 0), 1)
+    }
+
+    /// The furthest car, including cars beyond the eight drawn on the road.
+    private static func Reached(_ input: Input, bounds: (start: Double, length: Double), on road: Road) -> Double {
+        input.cars.map { car in
+            input.arrivalCard != nil && car.isMe
+                ? 1
+                : Progress(of: car, start: bounds.start, length: bounds.length, on: road)
+        }.max() ?? 0
+    }
+
+    /// Every car at its place along the leg; this phone's car and the leader stay when there are too many.
+    private static func Robots(
+        _ input: Input, bounds: (start: Double, length: Double), on road: Road
+    ) -> [TripActivityAttributes.Robot] {
         let ordered = input.cars.filter { $0.isMe || $0.isLeader }
             + input.cars.filter { $0.isMe == false && $0.isLeader == false }
         return ordered.prefix(TripActivityAttributes.maxRobots).map { car in
-            let progress = length > 0 ? (road.Along(car.coordinate) - start) / length : 0
+            let progress = input.arrivalCard != nil && car.isMe
+                ? 1
+                : Progress(of: car, start: bounds.start, length: bounds.length, on: road)
             return TripActivityAttributes.Robot(
                 id: car.id,
                 color: RobotColor(car.carColor),
-                progress: input.arrivalCard != nil && car.isMe ? 1 : min(max(progress, 0), 1),
+                progress: progress,
                 isMe: car.isMe,
                 isOnline: car.isOffline == false
             )
