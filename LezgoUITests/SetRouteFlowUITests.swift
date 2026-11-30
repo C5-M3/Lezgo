@@ -51,10 +51,10 @@ final class SetRouteFlowUITests: XCTestCase {
         XCTAssertTrue(startPoint.waitForExistence(timeout: 5), "Expected the planned start point on screen")
 
         // The Add Stop row is the action that adds another stop; it only appears when a destination is planned
-        let addStopButton = app.buttons["+ Add Stop"]
+        let addStopButton = app.buttons["Add Stop"]
         XCTAssertTrue(
             addStopButton.waitForExistence(timeout: 5),
-            "Expected + Add Stop button when a stop is planned"
+            "Expected Add Stop button when a stop is planned"
         )
     }
 
