@@ -99,6 +99,29 @@ struct LivePlaceLookupServiceTests {
         _ = await task.value
     }
 
+    /// A task cancelled before the lookup begins must not start a new MapKit request.
+    @Test func PreCancelledAddressLookupDoesNotStartTheMapKitRequest() async {
+        let request = GatedPlaceLookupRequest()
+        let service = LivePlaceLookupService(makeAddressRequest: { _ in request })
+        let task = Task { try? await service.Address(at: center) }
+        task.cancel()
+
+        _ = await task.value
+
+        #expect(request.started == false)
+    }
+
+    @Test func PreCancelledNearbyLookupDoesNotStartTheMapKitSearch() async {
+        let request = GatedPlaceLookupRequest()
+        let service = LivePlaceLookupService(makeNearbyRequest: { _ in request })
+        let task = Task { try? await service.NearbyPlaces(around: center) }
+        task.cancel()
+
+        _ = await task.value
+
+        #expect(request.started == false)
+    }
+
     private func Place(_ name: String, latitude: Double) -> NearbyPlace {
         NearbyPlace(name: name, subtitle: "", coordinate: Coordinate(latitude: latitude, longitude: 112.7340))
     }

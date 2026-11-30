@@ -38,10 +38,14 @@ struct LivePlaceLookupService: PlaceLookupService {
     }
 
     func Address(at coordinate: Coordinate) async throws -> PlaceAddress? {
+        // A cancelled task must not create a MapKit request that nobody will read.
+        try Task.checkCancellation()
         guard let request = makeAddressRequest(coordinate) else { return nil }
         // Cancelling the task alone leaves the MapKit request running; stop it as well.
         let items = try await withTaskCancellationHandler {
-            try await request.MapItems()
+            // The operation runs even when the task was already cancelled, so check here too.
+            try Task.checkCancellation()
+            return try await request.MapItems()
         } onCancel: {
             request.Cancel()
         }
@@ -50,9 +54,13 @@ struct LivePlaceLookupService: PlaceLookupService {
     }
 
     func NearbyPlaces(around coordinate: Coordinate) async throws -> [NearbyPlace] {
+        // A cancelled task must not create a MapKit search that nobody will read.
+        try Task.checkCancellation()
         let search = makeNearbyRequest(coordinate)
         let items = try await withTaskCancellationHandler {
-            try await search.MapItems()
+            // The operation runs even when the task was already cancelled, so check here too.
+            try Task.checkCancellation()
+            return try await search.MapItems()
         } onCancel: {
             search.Cancel()
         }
