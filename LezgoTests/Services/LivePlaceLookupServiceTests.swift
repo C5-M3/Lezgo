@@ -84,7 +84,7 @@ struct LivePlaceLookupServiceTests {
         task.cancel()
 
         #expect(request.isCancelled)
-        await task.value
+        _ = await task.value
     }
 
     @Test func CancellingTheNearbyLookupCancelsTheMapKitSearch() async {
@@ -96,7 +96,7 @@ struct LivePlaceLookupServiceTests {
         task.cancel()
 
         #expect(request.isCancelled)
-        await task.value
+        _ = await task.value
     }
 
     private func Place(_ name: String, latitude: Double) -> NearbyPlace {
