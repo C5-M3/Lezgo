@@ -106,6 +106,23 @@ struct TripMapViewModelFootprintTests {
         #expect(viewModel.isRerouting == false)
     }
 
+    @Test func TurnCardUsesTheWayBackFoundInThisUpdate() async throws {
+        // The way back turns left 300 m ahead; MapKit's own turn is 200 m to the right. The adjustment must be made
+        // after this update found the way back, not before it with the old path.
+        let lost = Self.lostAt
+        let wayBack = [lost, Coordinate(latitude: lost.latitude, longitude: Self.corner.longitude)]
+        let directions = MockDirectionsService(results: [.success(wayBack)])
+
+        let viewModel = await OpenMap(
+            [Rerouted(budi: lost, budiSecondsAgo: 10), Rerouted(budi: lost, budiSecondsAgo: 4)],
+            directions: directions
+        )
+
+        let guidance = try #require(viewModel.guidance)
+        #expect(guidance.direction == .left)
+        #expect(abs(guidance.distanceToTurn.converted(to: .meters).value - 300) < 5)
+    }
+
     @Test func WayBackLeadsOnTowardsTheLeaderNotBack() async {
         // Budi drove 120 m up the footprint, then turned off west. The nearest point of the footprint is behind
         // where he left it; the way back goes to the next point ahead of it instead, towards Agus.

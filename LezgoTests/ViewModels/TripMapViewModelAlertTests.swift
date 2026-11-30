@@ -118,20 +118,28 @@ struct TripMapViewModelAlertTests {
         #expect(service.savedAlerts == [.offRoute])
     }
 
-    @Test func GuidanceIsRefreshedBeforeASlowAlertSaveFinishes() async {
+    @Test func GuidanceAndWayBackAreAskedBeforeASlowAlertSaveReturns() async {
         let service = MockTripService(states: BudiOffRoute())
         let navigator = MockTripMapNavigator(results: [.success(Fixtures.Guidance())])
-        var requestsWhileSavingAlert = -1
-        service.whileSavingAlert = { requestsWhileSavingAlert = navigator.requestedPositions.count }
+        let directions = MockDirectionsService(results: [.success([Self.offRoute, Self.onRoute])])
+        let gate = AlertSaveGate()
+        service.whileSavingAlert = { await gate.Hold() }
         let viewModel = TripMapViewModel(
             tripID: Fixtures.tripID, myParticipantID: Fixtures.budiID, tripService: service,
             navigator: navigator, streetNameService: MockStreetNameService(),
-            clock: { Fixtures.now }
+            directionsService: directions, clock: { Fixtures.now }
         )
+        let open = Task { await viewModel.Start() }
 
-        await viewModel.Start()
+        await gate.WaitForSave()
 
-        #expect(requestsWhileSavingAlert == 2)
+        // The save is still held, so anything already asked for did not wait for the network write.
+        #expect(navigator.requestedPositions.count == 2)
+        #expect(directions.requestedPoints.isEmpty == false)
+
+        gate.Release()
+        await open.value
+        #expect(service.savedAlerts == [.offRoute])
     }
 
     @Test func LeaderSavesNoAlert() async {

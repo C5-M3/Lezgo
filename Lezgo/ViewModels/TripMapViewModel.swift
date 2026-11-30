@@ -16,7 +16,7 @@ import Observation
 @Observable
 final class TripMapViewModel {
     private(set) var state: TripState?
-    private(set) var guidance: TripMapGuidance?
+    var guidance: TripMapGuidance?
     private(set) var camera = TripMapCamera()
     /// The confirmation to show before leaving, or `nil`.
     var leaveConfirmation: LeaveConfirmation?
@@ -54,7 +54,9 @@ final class TripMapViewModel {
     /// What the map says out loud, and the mute button; silent until `init(session:…)` gives it a speaker.
     var sound = TripMapSound()
     /// `true` while a guidance request is on its way, so GPS readings and trip updates do not ask twice at once.
-    private var isRefreshingGuidance = false
+    var isRefreshingGuidance = false
+    /// MapKit's raw answer, kept so a way back found later in this update can adjust it without a second request.
+    var rawGuidance: TripMapGuidance?
 
     /// The participant who uses this phone.
     let myParticipantID: UUID
@@ -261,10 +263,14 @@ final class TripMapViewModel {
         SelectCar(nil)
     }
 
-    /// Works out this member's alert from the new state and saves it when it changed, so the other phones see it.
-    /// A failed save is not shown: the next update, a second later, tries again.
-    private func UpdateMyAlert() async {
-        guard let state, let alert = alerts.Update(following.WithMyWayBack(state)) else { return }
+    /// Shows this member's new alert at once; the caller saves it after speech, so a slow write holds back no chime.
+    private func ApplyMyAlert() -> FormationAlert? {
+        guard let state else { return nil }
+        return alerts.Update(following.WithMyWayBack(state))
+    }
+
+    /// Tells the other phones about the alert. A failed save is not shown: the next update tries again.
+    private func SaveMyAlert(_ alert: FormationAlert) async {
         guard (try? await tripService.SetAlert(alert, participantID: myParticipantID, tripID: tripID)) != nil else {
             return
         }
@@ -282,17 +288,6 @@ final class TripMapViewModel {
         if (try? await tripService.AdvanceCheckpoint(to: waypointIndex, tripID: tripID, by: myParticipantID)) == nil {
             checkpointProgress.Failed()
         }
-    }
-
-    /// Asks for new guidance from my car. When routing fails, the last guidance stays on screen: an old turn and
-    /// time are more useful to a driver than an empty card, and the next update tries again a second later.
-    private func RefreshGuidance() async {
-        defer { Announce() } // The new turn and banner are spoken even when routing fails.
-        guard isRefreshingGuidance == false, let state, let myCoordinate else { return }
-        isRefreshingGuidance = true
-        defer { isRefreshingGuidance = false }
-        guard let newGuidance = try? await navigator.Guidance(from: myCoordinate, along: state) else { return }
-        guidance = following.Guidance(adjusting: newGuidance, from: myCoordinate, in: state) ?? newGuidance
     }
 }
 
@@ -364,8 +359,11 @@ extension TripMapViewModel {
             CloseCardOfGoneCar()
             rerouteInput.yield(newState)
             await RefreshGuidance()
-            await UpdateMyAlert()
+            let alert = ApplyMyAlert()
             await following.FindWayBack(in: state ?? newState)
+            ApplyGuidance()
+            Announce()
+            if let alert { await SaveMyAlert(alert) }
             await PassCheckpointIfReached()
         }
     }
@@ -379,6 +377,8 @@ extension TripMapViewModel {
             NoteArrivals()
             if let state { await following.Record(reading, in: state) }
             await RefreshGuidance()
+            ApplyGuidance()
+            Announce()
         }
     }
 
