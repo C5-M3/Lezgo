@@ -74,6 +74,31 @@ struct LivePlaceLookupServiceTests {
         #expect(places.count == 1)
     }
 
+    /// Cancelling the task must stop MapKit too, not just the Swift task wrapped around it.
+    @Test func CancellingTheAddressLookupCancelsTheMapKitRequest() async {
+        let request = GatedPlaceLookupRequest()
+        let service = LivePlaceLookupService(makeAddressRequest: { _ in request })
+        let task = Task { try? await service.Address(at: center) }
+
+        await request.WaitUntilStarted()
+        task.cancel()
+
+        #expect(request.isCancelled)
+        await task.value
+    }
+
+    @Test func CancellingTheNearbyLookupCancelsTheMapKitSearch() async {
+        let request = GatedPlaceLookupRequest()
+        let service = LivePlaceLookupService(makeNearbyRequest: { _ in request })
+        let task = Task { try? await service.NearbyPlaces(around: center) }
+
+        await request.WaitUntilStarted()
+        task.cancel()
+
+        #expect(request.isCancelled)
+        await task.value
+    }
+
     private func Place(_ name: String, latitude: Double) -> NearbyPlace {
         NearbyPlace(name: name, subtitle: "", coordinate: Coordinate(latitude: latitude, longitude: 112.7340))
     }

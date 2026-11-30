@@ -26,7 +26,7 @@ struct MapPickerViewModelTests {
 
     private func MakeViewModel(
         selection: ActivePointSelection = .start,
-        service: MockPlaceLookupService = MockPlaceLookupService(),
+        service: any PlaceLookupService = MockPlaceLookupService(),
         debounce: Duration = .zero
     ) -> MapPickerViewModel {
         MapPickerViewModel(selection: selection, startingAt: start, lookupService: service, debounce: debounce)
@@ -331,37 +331,59 @@ struct MapPickerViewModelTests {
     }
 }
 
-/// Closing the picker must stop the lookup it started, whether the user confirms or cancels.
+/// Closing the picker must stop the in-flight lookup, whether the user confirms or cancels.
 extension MapPickerViewModelTests {
-    @Test func ClosingThePickerCancelsTheLookup() {
-        let service = MockPlaceLookupService()
-        let picker = MakeViewModel(service: service, debounce: .seconds(10))
+    /// Gated requests let the test get past the debounce and close the picker while MapKit is actually answering.
+    private func MakeInFlightPicker(
+        address: GatedPlaceLookupRequest,
+        nearby: GatedPlaceLookupRequest
+    ) async -> MapPickerViewModel {
+        let service = LivePlaceLookupService(
+            makeAddressRequest: { _ in address },
+            makeNearbyRequest: { _ in nearby }
+        )
+        let picker = MakeViewModel(service: service, debounce: .milliseconds(1))
+        picker.CameraMoved(to: farFromStart)
+        await address.WaitUntilStarted()
+        return picker
+    }
+
+    @Test func ClosingThePickerCancelsTheInFlightLookup() async {
+        let address = GatedPlaceLookupRequest()
+        let nearby = GatedPlaceLookupRequest()
+        let picker = await MakeInFlightPicker(address: address, nearby: nearby)
         let map = MapViewModel()
         map.mapPicker = picker
-        picker.CameraMoved(to: farFromStart)
         let task = picker.lookupTask
 
         map.CancelMapPick()
+        await task?.value
 
         #expect(map.mapPicker == nil)
         #expect(task?.isCancelled == true)
-        #expect(service.requestedAddresses.isEmpty)
+        #expect(address.isCancelled)
+        #expect(nearby.started == false)
+        #expect(picker.address == nil)
         #expect(picker.isLoadingAddress == false)
     }
 
-    @Test func ConfirmingThePickerCancelsTheLookup() {
-        let service = MockPlaceLookupService()
-        let picker = MakeViewModel(service: service, debounce: .seconds(10))
+    @Test func ConfirmingThePickerCancelsTheInFlightLookup() async {
+        let address = GatedPlaceLookupRequest()
+        let nearby = GatedPlaceLookupRequest()
+        let picker = await MakeInFlightPicker(address: address, nearby: nearby)
         let map = MapViewModel()
         map.activeSelectionSheet = nil
         map.mapPicker = picker
-        picker.CameraMoved(to: farFromStart)
         let task = picker.lookupTask
 
         map.ConfirmMapPick()
+        await task?.value
 
         #expect(map.mapPicker == nil)
         #expect(task?.isCancelled == true)
-        #expect(service.requestedAddresses.isEmpty)
+        #expect(address.isCancelled)
+        #expect(nearby.started == false)
+        #expect(picker.address == nil)
+        #expect(picker.isLoadingAddress == false)
     }
 }
