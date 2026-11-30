@@ -117,6 +117,10 @@ final class JoinTripViewModel {
                 // Here `.conflict` means one code belongs to several open trips (#391). Retrying the same code
                 // cannot help, so Siri and the join dialog both use the contextual copy instead of the generic one.
                 errorMessage = String(localized: .tripServiceErrorDuplicateCode)
+            case .seatConflict:
+                // Another phone took this account's seat mid-join (r2-1). The code is fine, so asking for a new
+                // one would be wrong: the generic "try again" copy is the one to show.
+                errorMessage = String(localized: error.message)
             default:
                 errorMessage = String(localized: error.message)
             }

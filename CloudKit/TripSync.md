@@ -125,10 +125,10 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 
 | Operation | Who | Effect | Typical errors |
 | --- | --- | --- | --- |
-| `CreateTrip(plan:profile:)` | Leader | A trip in `LOBBY` with a 6-digit room code (not guaranteed unique — see the limitation below), route version 1, and the caller as leader | `notAllowed` (invalid plan), `notSignedInToICloud`, `alreadyInTrip`, `conflict` (no code could be claimed) |
-| `JoinTrip(roomCode:profile:)` | Member | Joins as a member; joining again, even from another phone of the account, returns the same participant and takes the account's place over | `notFound` (wrong code), `tripEnded`, `conflict` (several open trips share the code), `alreadyInTrip` |
+| `CreateTrip(plan:profile:)` | Leader | A trip in `LOBBY` with a 6-digit room code (not guaranteed unique — see the limitation below), route version 1, and the caller as leader | `notAllowed` (invalid plan), `notSignedInToICloud`, `alreadyInTrip`, `conflict` (every conditional save attempt lost), `seatConflict` (seat race) |
+| `JoinTrip(roomCode:profile:)` | Member | Joins as a member; joining again, even from another phone of the account, returns the same participant and takes the account's place over | `notFound` (wrong code), `tripEnded`, `conflict` (several open trips share the code), `seatConflict` (seat race mid-join), `alreadyInTrip` |
 | `MyTrip()` | Anyone | The open trip this iCloud account is in, with its participant; `nil` for none. Decides Home or Draft Trip when the app opens | `notSignedInToICloud` |
-| `ResumeTrip(tripID:participantID:)` | Member or leader | "Continue" on Draft Trip: takes the account's place back without adding a car | `notFound` (trip gone or removed), `tripEnded`, `alreadyInTrip` |
+| `ResumeTrip(tripID:participantID:)` | Member or leader | "Continue" on Draft Trip: takes the account's place back without adding a car | `notFound` (trip gone or removed), `tripEnded`, `alreadyInTrip`, `seatConflict` (seat race) |
 | `SeatTakenOver(tripID:)` | Anyone | **Suspends** until another phone of the account took this phone's place; the Trip Room and the map listen to it | never throws |
 | `AccountID()` | Anyone | A hash of the iCloud user, to tell whose trip a saved summary is | `notSignedInToICloud` |
 | `FetchTrip(tripID:)` | Anyone | The trip as it is now (for example to resume) | `notFound` |
@@ -167,11 +167,12 @@ File: `Lezgo/Services/TripServiceError.swift`. Every case has a `message` from t
 | `.notFound` | "No trip found with this code." | US-02 |
 | `.tripEnded` | "This trip has already ended." | US-02 |
 | `.conflict` | "Someone else changed this first. Try again." | new, needs a copy check |
+| `.seatConflict` | "Someone else changed this first. Try again." (same generic copy as `.conflict`) | ADR 0031; r2-1 |
 | `.notAllowed` | "You can't do this in this trip." | new, needs a copy check |
 
 CloudKit errors are translated into these cases (section 7.6), so screens never see `CKError`.
 
-`JoinTrip` reuses `.conflict` for a different problem: one room code belongs to several open trips (#391). The join dialog and Siri then say "This code is used by more than one open trip. Ask the leader for a new code." (`.tripServiceErrorDuplicateCode`), because retrying the same code cannot help; the generic message above is for two phones changing the same thing at once.
+`JoinTrip` reuses `.conflict` for a different problem: one room code belongs to several open trips (#391). The join dialog and Siri then say "This code is used by more than one open trip. Ask the leader for a new code." (`.tripServiceErrorDuplicateCode`), because retrying the same code cannot help. A `ClaimSeat` that loses three seat saves throws the separate `.seatConflict` instead (r2-1): the code is valid and a retry may work, so it gets the generic "try again" copy. Also see the room-code limitation above: the conditional save in `CreateTrip` guards one record ID, it does not claim the room code.
 
 ---
 
