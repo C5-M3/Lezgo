@@ -24,6 +24,7 @@ struct SiriTripMap {
         activeTripMap: ActiveTripMap = .shared,
         storage: any ActiveTripStorage = UserDefaultsActiveTripStorage()
     ) -> Bool {
-        activeTripMap.tripMap != nil || storage.LoadActiveTrip() != nil
+        if let tripMap = activeTripMap.tripMap, tripMap.closeReason == nil { return true }
+        return storage.LoadActiveTrip() != nil
     }
 }

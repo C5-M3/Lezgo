@@ -38,4 +38,26 @@ struct SiriTripMapTests {
 
         #expect(SiriTripMap.HasTripOnThisPhone(activeTripMap: activeTripMap, storage: FakeActiveTripStorage()))
     }
+
+    /// A closed map still on screen must not make Siri answer "You're already in a trip" (CAR-08, #410): a removed
+    /// member keeps the map open although storage has been cleared, and `.exited`/`.ended` only auto-close the view.
+    @Test func ClosedTripMapDoesNotBlockSiri() {
+        for closeReason in [TripMapViewModel.CloseReason.exited, .ended, .removed] {
+            let activeTripMap = ActiveTripMap()
+            let tripMap = TripMapViewModel(
+                tripID: TripMapFixtures.tripID,
+                myParticipantID: TripMapFixtures.budiID,
+                tripService: MockTripService(states: []),
+                navigator: MockTripMapNavigator(results: []),
+                streetNameService: MockStreetNameService()
+            )
+            tripMap.closeReason = closeReason
+            activeTripMap.Show(tripMap)
+
+            #expect(SiriTripMap.HasTripOnThisPhone(
+                activeTripMap: activeTripMap,
+                storage: FakeActiveTripStorage()
+            ) == false)
+        }
+    }
 }
