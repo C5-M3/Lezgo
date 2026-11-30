@@ -52,11 +52,15 @@ Report() {
   if [[ "$level" == "error" ]]; then errorCount=$((errorCount + 1)); else warningCount=$((warningCount + 1)); fi
 }
 
-# Lists files under the root, skipping git internals, build output and ignored local worktrees.
-# Worktrees are git-ignored and hold compiled build output that would flood the scan.
+# Lists files under the root, skipping git internals and build output.
+# Worktrees are git-ignored and their compiled build output would flood the
+# scan, but only those build output paths are skipped: their source and Xcode
+# bundles must still be scanned for planted payloads.
 ListFiles() {
   find "$rootDir" \
-    \( -name .git -o -name DerivedData -o -name build -o -name .build -o -path "$rootDir/.claude/worktrees" \) -prune -o \
+    \( -name .git -o -name DerivedData -o -name build -o -name .build \
+       -o -path "$rootDir/.claude/worktrees/*/Build" \
+       -o -path "$rootDir/.claude/worktrees/*/DerivedData" \) -prune -o \
     "$@" -print0
 }
 
