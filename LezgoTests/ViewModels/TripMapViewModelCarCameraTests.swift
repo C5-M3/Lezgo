@@ -135,12 +135,39 @@ struct TripMapViewModelCarCameraTests {
         #expect(viewModel.cameraMode == .followMyCar)
     }
 
-    @Test func MyHeadingFollowsMyDrivingCourse() async {
+    @Test func MyHeadingFollowsMyDrivingCourse() async throws {
         var agus = Fixtures.Car(id: Fixtures.agusID, name: "Agus")
-        agus.course = 135
+        agus.course = 90 // Stale CloudKit course: the GPS must win.
+        let coordinate = try #require(agus.coordinate)
+        let service = MockTripService(states: [Fixtures.State(cars: [agus])])
+        let gps = MockLocationProvider()
         let viewModel = TripMapViewModel(
-            tripID: Fixtures.tripID,
-            myParticipantID: Fixtures.agusID,
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.agusID, tripService: service,
+            navigator: MockTripMapNavigator(results: [.success(Fixtures.Guidance())]),
+            streetNameService: MockStreetNameService(),
+            locationSharer: LocationSharer(
+                tripService: service, locationProvider: gps, tripID: Fixtures.tripID,
+                participantID: Fixtures.agusID, interval: .seconds(60)
+            )
+        )
+        var reading = LocationReading(coordinate: coordinate, speedKmh: 40, recordedAt: .now)
+        reading.course = 135
+        let open = Task { await viewModel.Start() }
+        for _ in 0..<200 where viewModel.myReading != reading {
+            gps.Send(reading)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        open.cancel()
+        await open.value
+
+        #expect(viewModel.myHeading == 135)
+    }
+
+    @Test func AStaleCloudKitCourseIsIgnoredWithoutAGPSCourse() async throws {
+        var agus = Fixtures.Car(id: Fixtures.agusID, name: "Agus")
+        agus.course = 90
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.agusID,
             tripService: MockTripService(states: [Fixtures.State(cars: [agus])]),
             navigator: MockTripMapNavigator(results: [.success(Fixtures.Guidance())]),
             streetNameService: MockStreetNameService()
@@ -148,8 +175,11 @@ struct TripMapViewModelCarCameraTests {
 
         await viewModel.Start()
 
-        #expect(viewModel.myHeading == 135)
-        #expect(viewModel.carPins.first { $0.isMe }?.course == 135)
+        let path = viewModel.routeAhead
+        let start = try #require(path.first)
+        let next = try #require(path.dropFirst().first { $0 != start })
+        let expected = (PathTurns.Bearing(from: start, to: next) + 360).truncatingRemainder(dividingBy: 360)
+        #expect(abs(viewModel.myHeading - expected) < 0.001)
     }
 
     @Test func StoppedCarLooksForwardAlongTheRouteAhead() async throws {
