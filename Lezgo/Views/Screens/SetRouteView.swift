@@ -309,7 +309,7 @@ private extension SetRouteView {
 extension SetRouteView {
     /// Creating a trip saves in the planner; Edit Route saves in its own view model.
     var isShowingSaveProgress: Bool {
-        viewModel.isCreatingTrip || isSaving
+        viewModel.isCreatingTrip || viewModel.createTask != nil || isSaving
     }
 
     func HandleBackButtonTapped() {
@@ -345,6 +345,8 @@ extension SetRouteView {
         if let onNext {
             onNext()
         } else {
+            // A repeated Save while a create is pending is ignored (review r3-4).
+            guard viewModel.canCreateTrip else { return }
             viewModel.createTask = viewModel.StartCreateTrip(using: tripService) { session in
                 if let onTripCreated {
                     viewModel.createdSession = nil

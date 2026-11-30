@@ -110,19 +110,50 @@ extension LiveTripService {
             guard isAnotherPhonesCar, records.isEmpty == false else { throw claimError }
             // #389: the live seat proved these records are unused, so a failed rollback must be retried and reported
             // rather than silently leaving a trip with no seat owner that another phone could join.
-            var cleanupError: (any Error)?
-            for _ in 0..<Self.cleanupAttempts {
-                do {
-                    try await database.Delete(records.map(\.recordID))
-                    cleanupError = nil
-                    break
-                } catch {
-                    cleanupError = error
-                }
-            }
-            if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
+            try await RollBack(records)
             throw claimError
         }
+    }
+
+    /// Settles a failed `ClaimSeat` for a trip this phone just created. A failed response does not prove the seat was
+    /// not stored, so the live seat decides: a matching seat means the trip is committed, no seat means the brand-new
+    /// records are safe to roll back, and a failed check leaves them in place (review r3-3).
+    /// - Returns: the committed session when the seat belongs to this leader, otherwise `nil`.
+    func ResolveFailedCreateClaim(
+        _ claimError: Error,
+        tripID: UUID,
+        participantID: UUID,
+        records: [CKRecord],
+        state: TripState
+    ) async throws -> TripSession? {
+        let seat: TripSeat?
+        do {
+            seat = try await LiveSeat()
+        } catch {
+            throw claimError // No proof about these records, so leave them for the next launch to resume.
+        }
+        if let seat {
+            guard seat.tripID == tripID, seat.participantID == participantID else { return nil }
+            heldSessions[tripID] = seat.sessionID
+            return TripSession(myParticipantID: participantID, state: state)
+        }
+        try await RollBack(records)
+        return nil
+    }
+
+    /// Deletes records a caller saved after a live seat proved they are unowned. Retries a failed delete and reports
+    /// a failure that never cleared, so an orphan is not silently left behind (review r3-3).
+    func RollBack(_ records: [CKRecord]) async throws {
+        var cleanupError: (any Error)?
+        for _ in 0..<Self.cleanupAttempts {
+            do {
+                try await database.Delete(records.map(\.recordID))
+                return
+            } catch {
+                cleanupError = error
+            }
+        }
+        if let cleanupError { throw TripServiceError(cloudKitError: cleanupError) }
     }
 
     private func TakeSeat(_ seat: TripSeat) async throws {

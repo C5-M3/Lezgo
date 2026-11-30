@@ -17,32 +17,48 @@ extension MapViewModel {
     /// Starts `CreateTrip` on a tracked task. Back cancels that task through `CancelCreateTrip`, so a create that is
     /// still waiting on iCloud cannot finish on a screen the user left. Once the service answered, the trip and the
     /// seat exist: the session is kept and shown rather than silently thrown away (review r1-1).
-    /// - Returns: The task, so callers can await it and tests can inspect its cancellation.
+    /// - Returns: The task, whose value is the committed session or `nil`. A newer create uses it to tell whether the
+    ///   seat was already won while it waited (review r3-2).
     func StartCreateTrip(
         using service: (any TripService)? = nil,
         onCreated: ((TripSession) -> Void)? = nil
-    ) -> Task<Void, Never> {
+    ) -> Task<TripSession?, Never> {
+        // A repeated Save while a create is in flight must not start a second task or bump the generation whose
+        // defer owns the loading state (review r3-4).
+        if let pending = createTask, pending.isCancelled == false { return pending }
         let generation = NextCreateGeneration()
         // Back keeps this handle until the task settles, so a Save again must not race it (review r2-2).
         let previous = createTask
-        let task = Task { @MainActor [weak self] in
-            guard let self else { return }
+        // Busy from the tap, including the wait for the old task to settle (review r3-4).
+        isCreatingTrip = true
+        let task: Task<TripSession?, Never> = Task { @MainActor [weak self] in
+            guard let self else { return nil }
             defer {
-                // Only the newest create owns the handle; an older one must not clear a newer task's handle.
-                if self.createGeneration == generation { self.createTask = nil }
+                // Only the newest create owns the handle and the loading state; an older one must not clear them.
+                if self.createGeneration == generation {
+                    self.createTask = nil
+                    self.isCreatingTrip = false
+                }
             }
             do {
                 // A task cancelled before its body started must not call the service at all (review r2-1).
                 try Task.checkCancellation()
-                if let previous { await previous.value }
+                if let previous, let committed = await previous.value {
+                    // The earlier create committed a trip and took the seat. Its own task already showed that
+                    // session; a second create on the same service would only fail with `alreadyInTrip` and lose it
+                    // (review r3-2).
+                    return committed
+                }
                 try Task.checkCancellation()
                 let session = try await self.CreateTrip(using: service, generation: generation)
-                guard self.createGeneration == generation else { return }
                 onCreated?(session)
+                return session
             } catch is CancellationError {
                 // Cancelled before the service committed: nothing was saved, and cancellation is not a network error.
+                return nil
             } catch {
                 // CreateTrip already put the failure in errorMessage for the view to show.
+                return nil
             }
         }
         createTask = task
@@ -63,8 +79,10 @@ extension MapViewModel {
         profile: ParticipantProfile? = nil,
         generation: UInt64? = nil
     ) async throws -> TripSession {
-        guard !isCreatingTrip else {
-            throw TripServiceError.notAllowed
+        // A create started by StartCreateTrip owns the loading state itself; only direct callers need this guard, so
+        // a new generation is not blocked by a stale `true` left by a create that is still settling (review r3-4).
+        if generation == nil {
+            guard !isCreatingTrip else { throw TripServiceError.notAllowed }
         }
         guard let plan = MakeTripPlan(), plan.isValid else {
             errorMessage = String(localized: TripServiceError.notAllowed.message)
@@ -72,6 +90,10 @@ extension MapViewModel {
         }
 
         let myGeneration = generation ?? NextCreateGeneration()
+        // Snapshot the metrics with the plan: Back can clear `routeLegs` while the name lookup or the save is in
+        // flight, and a committed session must not lose its distance or duration (review r3-5).
+        let plannedDistance = totalDistance
+        let plannedDuration = totalDuration
         isCreatingTrip = true
         defer {
             // A create cancelled on Back must not turn off the loading state of a newer create (review r2-2).
@@ -82,22 +104,23 @@ extension MapViewModel {
         do {
             // Do not commit a trip the person already left while the start point was being named (review r2-1).
             try Task.checkCancellation()
+            let namedPlan = await NamingStartPoint(of: plan)
+            // Back during the name lookup must not reach the service: the request can be cancelled across that suspend
+            // and still be running here (review r3-1).
+            try Task.checkCancellation()
             let session = try await activeService.CreateTrip(
-                plan: await NamingStartPoint(of: plan),
+                plan: namedPlan,
                 profile: profile ?? profileStorage.LoadProfile()
             )
-            guard createGeneration == myGeneration else {
-                // A newer create took over while this one waited on the service: its session must win (review r2-2).
-                throw CancellationError()
-            }
-            let distanceStr = totalDistance > 0 ? String(format: "%.1f km", totalDistance / 1000) : nil
+            let distanceStr = plannedDistance > 0 ? String(format: "%.1f km", plannedDistance / 1000) : nil
             let summary = ActiveTripSummary.From(
                 session: session,
                 distanceText: distanceStr,
-                estimatedDuration: totalDuration > 0 ? totalDuration : nil
+                estimatedDuration: plannedDuration > 0 ? plannedDuration : nil
             )
-            // The service can answer after Back cancelled the task. The trip and the seat are already committed by
-            // then, so keep the session: dropping it would leave an invisible trip that blocks the next create.
+            // The service commits the trip and the seat before answering. Keep that session even when a newer create
+            // took over while this one waited: throwing it away leaves an invisible trip that blocks the next create
+            // (review r3-2).
             activeTripStorage.SaveActiveTrip(summary)
             createdSession = session
             errorMessage = nil

@@ -12,7 +12,7 @@ import Testing
 
 @MainActor
 struct MapViewModelTripCreationTests {
-    private typealias Fixtures = TripMapFixtures
+    typealias Fixtures = TripMapFixtures
 
     private final class FakeRoute: MKRoute {
         private let line: MKPolyline
@@ -24,13 +24,15 @@ struct MapViewModelTripCreationTests {
         }
 
         override var polyline: MKPolyline { line }
+        override var distance: CLLocationDistance { 1_200 }
+        override var expectedTravelTime: TimeInterval { 600 }
     }
 
     private func Leg(_ index: Int, through coordinates: [Coordinate]) -> RouteLeg {
         RouteLeg(legIndex: index, fromName: "", toName: "", routes: [FakeRoute(through: coordinates)])
     }
 
-    private func SetValidRoute(_ viewModel: MapViewModel) {
+    func SetValidRoute(_ viewModel: MapViewModel) {
         let start = Fixtures.startPoint
         let dest = Fixtures.destination
         viewModel.startPoint = RoutePoint(
@@ -225,7 +227,7 @@ struct MapViewModelTripCreationTests {
 
         viewModel.CancelCreateTrip()
         gate.open()
-        await task.value
+        _ = await task.value
 
         #expect(task.isCancelled)
         #expect(shownTripIDs == [Fixtures.tripID])
@@ -251,7 +253,7 @@ struct MapViewModelTripCreationTests {
 
         view.HandleBack()
         gate.open()
-        await task.value
+        _ = await task.value
 
         #expect(backCalls == 1)
         #expect(task.isCancelled)
@@ -271,7 +273,7 @@ struct MapViewModelTripCreationTests {
         let task = viewModel.StartCreateTrip(using: service)
         // No suspension between starting and cancelling, so the task cannot have run its body yet.
         viewModel.CancelCreateTrip()
-        await task.value
+        _ = await task.value
 
         #expect(task.isCancelled)
         #expect(serviceCalls == 0)
@@ -279,36 +281,5 @@ struct MapViewModelTripCreationTests {
         #expect(storage.storedSummary == nil)
         #expect(viewModel.errorMessage == nil)
         #expect(viewModel.isCreatingTrip == false)
-    }
-
-    /// Back then Save again: the cancelled create's late answer must not clear the new loading state or replace its
-    /// summary, and the new create waits for the cancelled one to settle first (review r2-2).
-    @Test func BackThenSaveAgainKeepsTheNewerCreate() async throws {
-        let first = MockTripService(states: [Fixtures.State()])
-        let gate = CreateTripGate()
-        first.whileCreatingTrip = { await gate.wait() }
-        let storage = FakeActiveTripStorage()
-        let viewModel = MapViewModel(tripService: first, activeTripStorage: storage)
-        SetValidRoute(viewModel)
-
-        let firstTask = viewModel.StartCreateTrip(using: first)
-        await gate.entered()
-        #expect(viewModel.isCreatingTrip)
-
-        viewModel.CancelCreateTrip()
-        viewModel.clearDestinationSearch()
-        SetValidRoute(viewModel) // Back clears the planner; Save again starts from a newly planned route.
-        let secondTask = viewModel.StartCreateTrip(using: InMemoryTripService())
-        #expect(viewModel.createdSession == nil) // The new create waits for the cancelled one to settle.
-
-        gate.open()
-        await firstTask.value
-        await secondTask.value
-
-        let newerID = try #require(viewModel.createdSession?.state.trip.id)
-        #expect(newerID != Fixtures.tripID)
-        #expect(storage.storedSummary?.tripID == newerID)
-        #expect(viewModel.isCreatingTrip == false)
-        #expect(viewModel.errorMessage == nil)
     }
 }

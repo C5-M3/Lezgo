@@ -5,6 +5,7 @@
 //  Created by Nathan Sudiara on 26/10/26.
 //
 
+import CloudKit
 import Foundation
 import Testing
 @testable import Lezgo
@@ -140,4 +141,58 @@ struct TripServiceCreateTests {
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(server.records.isEmpty)
     }
+
+    /// A seat save that landed but reported a failure must be recognised through the live seat. Deleting the trip
+    /// records then would erase an active trip and its leader (review r3-3).
+    @Test func SeatSavedButItsResponseFailedKeepsTheTrip() async throws {
+        let server = FakeCloudServer()
+        let database = SeatSaveResponseFailedDatabase(
+            fake: FakeCloudDatabase(server: server, userRecordName: SeatPhones.accountName)
+        )
+        let service = LiveTripService(database: database, clock: { TripFixtures.now })
+
+        let session = try await service.CreateTrip(
+            plan: TripPlanFixtures.tunjunganToPakuwon,
+            profile: TripPlanFixtures.agusProfile
+        )
+
+        #expect(database.didFailSeatSave)
+        let mine = try #require(try await service.MyTrip())
+        #expect(mine.state.trip.id == session.state.trip.id)
+        let state = try await service.FetchTrip(tripID: session.state.trip.id)
+        #expect(state.participants.count == 1)
+        #expect(state.participants.first?.id == session.myParticipantID)
+    }
+}
+
+/// Fails the first seat save after the fake server already stored it, like a dropped CloudKit response.
+@MainActor
+private final class SeatSaveResponseFailedDatabase: CloudDatabase {
+    private let database: FakeCloudDatabase
+    private(set) var didFailSeatSave = false
+
+    init(fake: FakeCloudDatabase) {
+        database = fake
+    }
+
+    func CurrentUserRecordName() async throws -> String { try await database.CurrentUserRecordName() }
+    func Fetch(_ recordID: CKRecord.ID) async throws -> CKRecord { try await database.Fetch(recordID) }
+    func Fetch(_ recordIDs: [CKRecord.ID]) async throws -> [CKRecord] { try await database.Fetch(recordIDs) }
+
+    func Query(
+        recordType: String,
+        matching conditions: [String: any CKRecordValueProtocol]
+    ) async throws -> [CKRecord] {
+        try await database.Query(recordType: recordType, matching: conditions)
+    }
+
+    func Save(_ records: [CKRecord], savePolicy: CKModifyRecordsOperation.RecordSavePolicy) async throws {
+        try await database.Save(records, savePolicy: savePolicy)
+        if didFailSeatSave == false, records.contains(where: { $0.recordID == SeatPhones.seatRecordID }) {
+            didFailSeatSave = true
+            throw CKError(.networkUnavailable)
+        }
+    }
+
+    func Delete(_ recordIDs: [CKRecord.ID]) async throws { try await database.Delete(recordIDs) }
 }

@@ -77,9 +77,11 @@ final class LiveTripService: TripService {
             do {
                 try await ClaimSeat(tripID: tripID, participantID: leader.id, undoingWith: records)
             } catch {
-                // The trip records are committed but this new leader holds no seat. Delete them so no trip is left
-                // that nobody can see or resume; these IDs are new, so no other car can own them (review r2-3).
-                try? await database.Delete(records.map(\.recordID))
+                // The live seat decides whether the failed claim still committed the trip (review r3-3).
+                if let session = try await ResolveFailedCreateClaim(
+                    error, tripID: tripID, participantID: leader.id, records: records,
+                    state: TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)
+                ) { return session }
                 throw error
             }
             let state = TripState(trip: trip, waypoints: waypoints, participants: [leader], route: route)

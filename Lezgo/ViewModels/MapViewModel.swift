@@ -45,8 +45,9 @@ final class MapViewModel {
     // MARK: - Trip Creation State
     var isCreatingTrip: Bool = false
     var createdSession: TripSession?
-    /// The in-flight trip creation. Back cancels it so a trip the user left cannot save itself afterwards.
-    var createTask: Task<Void, Never>?
+    /// The in-flight trip creation and the session it committed, if any. Back cancels it so a trip the user left
+    /// cannot save itself afterwards; the next create reads the result instead of racing it.
+    var createTask: Task<TripSession?, Never>?
     /// Which create owns the loading state and the saved summary; a cancelled one must not change a newer one's.
     var createGeneration: UInt64 = 0
 
@@ -93,7 +94,9 @@ final class MapViewModel {
     var errorMessage: String?
 
     var canCreateTrip: Bool {
-        !isLoadingRoute && !isCreatingTrip && MakeTripPlan() != nil
+        // A create that is still settling after Back is busy too, so a repeated Save waits instead of starting
+        // another task (review r3-4).
+        !isLoadingRoute && !isCreatingTrip && createTask == nil && MakeTripPlan() != nil
     }
 
     // MARK: - Modal Search Presentation State
@@ -169,7 +172,8 @@ final class MapViewModel {
         searchService.updateQueryFragment("")
         errorMessage = nil
         createdSession = nil
-        isCreatingTrip = false
+        // Loading state belongs to the active create task; clearing it here lets a repeated Save through while the
+        // cancelled task is still settling (review r3-4).
         if let currentCoord = locationService.userLocation {
             startPoint = RoutePoint(
                 name: "Current Location",
