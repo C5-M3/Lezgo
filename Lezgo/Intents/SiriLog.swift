@@ -22,13 +22,28 @@ enum SiriLog {
         case openBlocked = "Siri: cannot open Lezgo now, Home takes over when it opens"
     }
 
+    /// Test hook: the text Console would show for each note. Production leaves it nil; the test reads it to prove
+    /// dynamic values never reach the log as readable text.
+    static var consoleText: ((String) -> Void)?
+
     /// One line in the device log. Step markers are fixed text with no room codes, so they stay readable.
     static func Note(_ step: Step) {
-        logger.info("\(step.rawValue, privacy: .public)")
+        Emit(step.rawValue, publicly: true)
     }
 
     /// Dynamic text is redacted by default: an error or spoken value can carry a room code.
     static func Note(_ message: String) {
-        logger.info("\(message)")
+        Emit(message, publicly: false)
+    }
+
+    /// The privacy choice and the text Console shows come from the same place, so a regression to `.public` is caught.
+    private static func Emit(_ message: String, publicly: Bool) {
+        if publicly {
+            logger.info("\(message, privacy: .public)")
+            consoleText?(message)
+        } else {
+            logger.info("\(message)")
+            consoleText?("<private>")
+        }
     }
 }
