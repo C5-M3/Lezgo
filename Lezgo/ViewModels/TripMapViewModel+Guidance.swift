@@ -22,7 +22,7 @@ extension TripMapViewModel {
     }
 
     /// Adjusts the last answer to the road this phone's map draws, with the way back found so far. Local, so it can
-    /// run again after `FindWayBack()` without a second network request.
+    /// run again after `UpdateWayBack()` without a second network request.
     func ApplyGuidance() {
         guard let rawGuidance, let state, let myCoordinate else { return }
         guidance = following.Guidance(adjusting: rawGuidance, from: myCoordinate, in: state) ?? rawGuidance

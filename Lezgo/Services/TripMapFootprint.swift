@@ -200,13 +200,15 @@ final class TripMapFootprint {
     }
 
     /// The way back found in this update that the group has not heard about yet, or `nil` when nothing changed.
-    /// Checked locally so the caller can queue the save without waiting for it. Before the first save, the trip says
-    /// what was last shared, so a way back left over from before the app restarted gets cleared.
-    func WayBackToShare(in state: TripState) -> [Coordinate]? {
+    /// Checked locally so the caller can queue the save without waiting for it. A queued or in-flight path is the
+    /// baseline while its save is on its way, so leaving the way back queues a clear even before the group heard of it.
+    /// Before the first save, the trip says what was last shared, so a way back left over from before the app
+    /// restarted gets cleared.
+    func WayBackToShare(in state: TripState, pending: [Coordinate]?) -> [Coordinate]? {
         guard let me = state.participants.first(where: { $0.id == myParticipantID }),
               me.IsLeader(in: state.trip) == false else { return nil }
         let path = wayBack ?? []
-        guard path != (sharedWayBack ?? me.wayBack) else { return nil }
+        guard path != (pending ?? sharedWayBack ?? me.wayBack) else { return nil }
         return path
     }
 

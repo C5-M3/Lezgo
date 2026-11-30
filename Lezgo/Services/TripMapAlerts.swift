@@ -27,16 +27,18 @@ struct TripMapAlerts {
         self.myParticipantID = myParticipantID
     }
 
-    /// Works out my alert from the new state. Returns the alert to save when it differs from the saved one; the
-    /// leader never saves one.
-    mutating func Update(_ state: TripState) -> FormationAlert? {
+    /// Works out my alert from the new state. Returns the alert to save when it differs from the last one sent; the
+    /// leader never saves one. An alert queued or still being saved is the baseline, so a clear is not lost while the
+    /// server still carries the old value.
+    mutating func Update(_ state: TripState, pending: FormationAlert? = nil) -> FormationAlert? {
         myAlert = detector.Update(state, for: myParticipantID)
         ForgetEndedClosedAlerts(in: state)
         let driving = state.participants.filter { $0.motionState == .driving }.map(\.id)
         carsSeenDriving.formUnion(driving)
         closedStops.subtract(driving)
         let me = state.participants.first { $0.id == myParticipantID }
-        guard let me, me.IsLeader(in: state.trip) == false, myAlert != (savedAlert ?? me.alert) else { return nil }
+        guard let me, me.IsLeader(in: state.trip) == false,
+              myAlert != (pending ?? savedAlert ?? me.alert) else { return nil }
         return myAlert
     }
 

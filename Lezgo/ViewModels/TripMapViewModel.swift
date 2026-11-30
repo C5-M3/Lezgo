@@ -47,10 +47,10 @@ final class TripMapViewModel {
     var arrivalOrder = TripMapArrivalOrder()
     /// When this phone, as leader, moves the trip past a checkpoint.
     private var checkpointProgress = TripMapCheckpointProgress()
-    /// The alert waiting in the save queue, so a slow save does not queue the same alert on every update.
-    var pendingAlert: FormationAlert?
-    /// A checkpoint move the save could not deliver; the next update queues it again.
-    var checkpointRetry: Int?
+    /// A checkpoint move the save could not deliver; the next update queues it again, only on the same route.
+    var checkpointRetry: CheckpointWrite?
+    /// The saves that follow trip updates, coalesced per kind so no request is duplicated or held by another.
+    let writes = TripUpdateSaver()
     /// The leader's footprint: recorded on the leader's phone, followed on a member's.
     let following: TripMapFootprint
     /// "I've Arrived", for a destination whose point is a little off, and its question.
@@ -268,9 +268,10 @@ final class TripMapViewModel {
     }
 
     /// Shows this member's new alert at once; the caller saves it after speech, so a slow write holds back no chime.
-    func ApplyMyAlert() -> FormationAlert? {
+    /// A queued alert is the baseline while its save is on its way, so a return to the road is still sent as a clear.
+    func ApplyMyAlert(pending: FormationAlert?) -> FormationAlert? {
         guard let state else { return nil }
-        return alerts.Update(following.WithMyWayBack(state))
+        return alerts.Update(following.WithMyWayBack(state), pending: pending)
     }
 
     /// Tells the other phones about the alert. A failed save is not shown: the next update tries again. `false` means
@@ -284,15 +285,17 @@ final class TripMapViewModel {
     }
 
     /// Checkpoints follow the leader: the leader's phone marks each one visited for everyone. Detecting the crossing
-    /// stays here, so a slow save does not hold the next car position; the caller queues the request.
-    func CheckpointToPass() -> Int? {
-        if let retry = checkpointRetry {
-            checkpointRetry = nil
-            return retry
-        }
+    /// stays here, so a slow save does not hold the next car position; the caller queues the request. A failed move is
+    /// retried only while the route is still the one it belonged to.
+    func CheckpointToPass(routeVersion: Int) -> Int? {
         guard isLeader, let state, let myCoordinate else {
+            checkpointRetry = nil
             checkpointProgress.Reset()
             return nil
+        }
+        if let retry = checkpointRetry {
+            checkpointRetry = nil
+            return retry.routeVersion == routeVersion ? retry.waypointIndex : nil
         }
         return checkpointProgress.Update(state, leaderCoordinate: myCoordinate)
     }
