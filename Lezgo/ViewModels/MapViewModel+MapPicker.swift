@@ -28,12 +28,15 @@ extension MapViewModel {
     func ConfirmMapPick() {
         guard let picker = mapPicker else { return }
         let point = picker.MakePoint()
+        picker.Dismiss()
         mapPicker = nil
         ApplySearchResult(point)
     }
 
     /// Closes the map and leaves the route as it was.
     func CancelMapPick() {
+        guard let picker = mapPicker else { return }
+        picker.Dismiss()
         mapPicker = nil
     }
 

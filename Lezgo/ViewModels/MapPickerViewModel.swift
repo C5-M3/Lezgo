@@ -88,6 +88,16 @@ final class MapPickerViewModel {
         Lookup(at: coordinate, after: debounce)
     }
 
+    /// Stops the pending lookup when the picker closes, so an off-screen screen cannot spend a request or change
+    /// state afterwards.
+    func Dismiss() {
+        lookupTask?.cancel()
+        lookupTask = nil
+        isLoadingAddress = false
+        isLoadingNearby = false
+        isMoving = false
+    }
+
     /// Moves the pin onto a nearby place and shows that place's own name.
     func Snap(to place: NearbyPlace) {
         lookupTask?.cancel()

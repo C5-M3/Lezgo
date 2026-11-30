@@ -14,17 +14,57 @@ struct LivePlaceLookupService: PlaceLookupService {
     /// The most chips the picker shows.
     static let nearbyLimit = 5
 
+    private let makeAddressRequest: (Coordinate) -> (any PlaceLookupRequest)?
+    private let makeNearbyRequest: (Coordinate) -> any PlaceLookupRequest
+
+    /// The factories default to MapKit; tests pass gated requests to observe cancellation.
+    init(
+        makeAddressRequest: @escaping (Coordinate) -> (any PlaceLookupRequest)? = { coordinate in
+            MKReverseGeocodingRequest(
+                location: CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            )
+        },
+        makeNearbyRequest: @escaping (Coordinate) -> any PlaceLookupRequest = { coordinate in
+            MKLocalSearch(
+                request: MKLocalPointsOfInterestRequest(
+                    center: coordinate.locationCoordinate,
+                    radius: LivePlaceLookupService.nearbyRadius
+                )
+            )
+        }
+    ) {
+        self.makeAddressRequest = makeAddressRequest
+        self.makeNearbyRequest = makeNearbyRequest
+    }
+
     func Address(at coordinate: Coordinate) async throws -> PlaceAddress? {
-        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        guard let request = MKReverseGeocodingRequest(location: location) else { return nil }
-        let item = try await request.mapItems.first
+        // A cancelled task must not create a MapKit request that nobody will read.
+        try Task.checkCancellation()
+        guard let request = makeAddressRequest(coordinate) else { return nil }
+        // Cancelling the task alone leaves the MapKit request running; stop it as well.
+        let items = try await withTaskCancellationHandler {
+            // The operation runs even when the task was already cancelled, so check here too.
+            try Task.checkCancellation()
+            return try await request.MapItems()
+        } onCancel: {
+            request.Cancel()
+        }
+        let item = items.first
         return Self.MakeAddress(shortAddress: item?.address?.shortAddress, name: item?.name)
     }
 
     func NearbyPlaces(around coordinate: Coordinate) async throws -> [NearbyPlace] {
-        let request = MKLocalPointsOfInterestRequest(center: coordinate.locationCoordinate, radius: Self.nearbyRadius)
-        let response = try await MKLocalSearch(request: request).start()
-        let candidates = response.mapItems.compactMap { item -> NearbyPlace? in
+        // A cancelled task must not create a MapKit search that nobody will read.
+        try Task.checkCancellation()
+        let search = makeNearbyRequest(coordinate)
+        let items = try await withTaskCancellationHandler {
+            // The operation runs even when the task was already cancelled, so check here too.
+            try Task.checkCancellation()
+            return try await search.MapItems()
+        } onCancel: {
+            search.Cancel()
+        }
+        let candidates = items.compactMap { item -> NearbyPlace? in
             guard let name = item.name, name.isEmpty == false else { return nil }
             let subtitle = Self.MakeAddress(shortAddress: item.address?.shortAddress, name: nil)?.street ?? ""
             return NearbyPlace(
