@@ -367,6 +367,15 @@ extension TripMapView {
 }
 
 extension TripMapView {
+    /// The inset that keeps Apple's attribution above the card: the overlap, plus a gap; clamped at zero.
+    enum AttributionInset {
+        static func Make(mapBottom: CGFloat, sheetTop: CGFloat, gap: CGFloat) -> CGFloat {
+            max(0, mapBottom - sheetTop) + gap
+        }
+    }
+}
+
+extension TripMapView {
     /// "Arrived at Tunjungan Plaza?" · "You are 200 m from the destination point. Are you sure you have arrived?"
     struct ArrivalQuestion: View {
         let manualArrival: TripMapManualArrival
