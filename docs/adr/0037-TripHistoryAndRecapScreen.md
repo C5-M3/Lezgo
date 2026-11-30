@@ -1,6 +1,6 @@
 # 0037. Trip history and recap screen
 
-- Status: Accepted
+- Status: Proposed
 - Date: 2026-11-30
 - Deciders: okyFaishal (project owner) and the team (issue #418)
 
