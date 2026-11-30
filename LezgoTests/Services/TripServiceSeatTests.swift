@@ -229,6 +229,21 @@ struct TripServiceSeatTests {
         #expect(await wasTold.value)
     }
 
+    /// #384: participant IDs reach every member through `TripUpdates`, so knowing an ID must not be enough to claim
+    /// someone else's car. `second` shares `first`'s account, but the participant belongs to `other`.
+    @Test(arguments: TripPhones.Kind.allCases)
+    func AnotherAccountCannotResumeSomeoneElsesParticipant(kind: TripPhones.Kind) async throws {
+        let phones = SeatPhones(kind)
+        let created = try await phones.first.CreateTrip(plan: plan, profile: nil)
+        let tripID = created.state.trip.id
+        let joined = try await phones.other.JoinTrip(roomCode: created.state.trip.roomCode, profile: nil)
+
+        await #expect(throws: TripServiceError.notFound) {
+            try await phones.second.ResumeTrip(tripID: tripID, participantID: joined.myParticipantID)
+        }
+        #expect(try await phones.first.FetchTrip(tripID: tripID).participants.count == 2)
+    }
+
     @Test(arguments: TripPhones.Kind.allCases)
     func RemovedMemberCannotResumeTheTrip(kind: TripPhones.Kind) async throws {
         let phones = SeatPhones(kind)
