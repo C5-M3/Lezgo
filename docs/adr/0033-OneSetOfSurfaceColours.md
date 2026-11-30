@@ -1,6 +1,6 @@
 # 0033. One set of surface colours, text greys and corner radii
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-17
 - Deciders: The team (to be confirmed in review)
 

@@ -1,6 +1,6 @@
 # 0034. The iPhone shows the On the Go list while CarPlay is connected
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-18
 - Deciders: O
 

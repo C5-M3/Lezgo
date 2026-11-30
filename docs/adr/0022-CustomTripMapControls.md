@@ -1,6 +1,6 @@
 # 0022. Custom trip map cards instead of Apple's sheet and glass
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-05
 - Deciders: N
 

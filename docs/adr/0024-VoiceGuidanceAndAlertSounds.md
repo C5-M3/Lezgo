@@ -1,6 +1,6 @@
 # 0024. Voice guidance and alert sounds on the trip map
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-09
 - Deciders: N (Vallykrie), to be agreed by R, F and O
 

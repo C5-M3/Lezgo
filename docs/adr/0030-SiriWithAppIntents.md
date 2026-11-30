@@ -1,6 +1,6 @@
 # 0030. Siri questions about the trip with App Intents
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-12
 - Deciders: N (Vallykrie), to be agreed by R, F and O
 
