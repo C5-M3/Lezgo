@@ -42,10 +42,18 @@ final class TripMapSound {
         ToggleMute()
     }
 
-    /// Says what is new on the map. The announcer keeps track while muted too, so unmuting does not replay
-    /// everything that happened meanwhile.
-    func Update(guidance: TripMapGuidance?, banner: TripMapAlerts.Banner?, notice: TripMapNotice?) {
-        let announcements = announcer.Update(guidance: guidance, banner: banner, notice: notice)
+    /// Says a new alert or notice at once, before a slow guidance request returns.
+    func UpdateAlertAndNotice(banner: TripMapAlerts.Banner?, notice: TripMapNotice?) {
+        Speak(announcer.Update(guidance: nil, banner: banner, notice: notice))
+    }
+
+    /// Says the next turn once this update's guidance and way back are ready.
+    func UpdateTurn(_ guidance: TripMapGuidance?) {
+        guard let announcement = announcer.UpdateTurn(guidance) else { return }
+        Speak([announcement])
+    }
+
+    private func Speak(_ announcements: [TripMapAnnouncer.Announcement]) {
         guard isMuted == false, let speaker else { return }
         announcements.forEach(speaker.Announce)
     }

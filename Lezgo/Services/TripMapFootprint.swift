@@ -118,15 +118,6 @@ final class TripMapFootprint {
             + RoutePosition.RouteAhead(of: rejoin, on: state.groupPath).dropFirst()
     }
 
-    /// Once this member has been off the group's road for 5 seconds, asks for a way back to it, and again when they
-    /// leave that way too. On the road, looks for a shortcut past a loop the leader drove. A way back is kept while
-    /// the member drives it, and goes once they reach its end, or keep to the road instead. From 2 seconds off the
-    /// road until a way back arrives, `isFindingWayBack` is `true`, so the turn card says the app is working on it.
-    func FindWayBack(in state: TripState) async {
-        await UpdateWayBack(in: state)
-        await ShareWayBack(in: state)
-    }
-
     /// The trip with this member's own way back on their car, which the trip only carries once it has been shared and
     /// read back, so this phone's alert knows about a shortcut at once.
     func WithMyWayBack(_ state: TripState) -> TripState {
@@ -138,7 +129,12 @@ final class TripMapFootprint {
         return state
     }
 
-    private func UpdateWayBack(in state: TripState) async {
+    /// Once this member has been off the group's road for 5 seconds, finds a way back to it, and again when they
+    /// leave that way too. On the road, looks for a shortcut past a loop the leader drove. A way back is kept while
+    /// the member drives it, and goes once they reach its end, or keep to the road instead. From 2 seconds off the
+    /// road until a way back arrives, `isFindingWayBack` is `true`, so the turn card says the app is working on it.
+    /// Local to this phone: telling the group happens in `ShareWayBack`, off the update loop.
+    func UpdateWayBack(in state: TripState) async {
         guard let directionsService,
               let me = state.participants.first(where: { $0.id == myParticipantID }),
               me.IsLeader(in: state.trip) == false,
@@ -203,14 +199,23 @@ final class TripMapFootprint {
         wayBack = choice.path
     }
 
-    /// Tells the group when this member's way back changed, so the leader's map can show it. A failed save is tried
-    /// again with the next update. Before the first save, the trip says what was last shared, so a way back left over
-    /// from before the app restarted gets cleared.
-    private func ShareWayBack(in state: TripState) async {
+    /// The way back found in this update that the group has not heard about yet, or `nil` when nothing changed.
+    /// Checked locally so the caller can queue the save without waiting for it. A queued or in-flight path is the
+    /// baseline while its save is on its way, so leaving the way back queues a clear even before the group heard of it.
+    /// Before the first save, the trip says what was last shared, so a way back left over from before the app
+    /// restarted gets cleared.
+    func WayBackToShare(in state: TripState, pending: [Coordinate]?) -> [Coordinate]? {
         guard let me = state.participants.first(where: { $0.id == myParticipantID }),
-              me.IsLeader(in: state.trip) == false, isSharingWayBack == false else { return }
+              me.IsLeader(in: state.trip) == false else { return nil }
         let path = wayBack ?? []
-        guard path != (sharedWayBack ?? me.wayBack) else { return }
+        guard path != (pending ?? sharedWayBack ?? me.wayBack) else { return nil }
+        return path
+    }
+
+    /// Tells the group about a way back found in an earlier update. A failed save is tried again with the next update,
+    /// because `sharedWayBack` stays unchanged.
+    func ShareWayBack(_ path: [Coordinate]) async {
+        guard isSharingWayBack == false else { return }
         isSharingWayBack = true
         defer { isSharingWayBack = false }
         guard (try? await tripService.SetWayBack(path, participantID: myParticipantID, tripID: tripID)) != nil else {

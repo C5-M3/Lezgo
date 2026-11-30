@@ -118,6 +118,30 @@ struct TripMapViewModelAlertTests {
         #expect(service.savedAlerts == [.offRoute])
     }
 
+    @Test func GuidanceAndWayBackAreAskedBeforeASlowAlertSaveReturns() async {
+        let service = MockTripService(states: BudiOffRoute())
+        let navigator = MockTripMapNavigator(results: [.success(Fixtures.Guidance())])
+        let directions = MockDirectionsService(results: [.success([Self.offRoute, Self.onRoute])])
+        let gate = AlertSaveGate()
+        service.whileSavingAlert = { await gate.Hold() }
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.budiID, tripService: service,
+            navigator: navigator, streetNameService: MockStreetNameService(),
+            directionsService: directions, clock: { Fixtures.now }
+        )
+        let open = Task { await viewModel.Start() }
+
+        await gate.WaitForSave()
+
+        // The save is still held, so anything already asked for did not wait for the network write.
+        #expect(navigator.requestedPositions.count == 2)
+        #expect(directions.requestedPoints.isEmpty == false)
+
+        gate.Release()
+        await open.value
+        #expect(service.savedAlerts == [.offRoute])
+    }
+
     @Test func LeaderSavesNoAlert() async {
         let states = [30.0, 14].map { State(secondsAgo: $0, agus: Self.offRoute) }
         let service = MockTripService(states: states)
@@ -323,6 +347,35 @@ struct TripMapViewModelAlertTests {
 
         await viewModel.Start()
 
+        #expect(service.advancedCheckpointIndexes == [2])
+    }
+}
+
+extension TripMapViewModelAlertTests {
+    @Test func AThirdUpdateIsHandledWhileACheckpointSaveIsHeld() async {
+        let atCheckpoint = State(agus: Fixtures.checkpoint.coordinate)
+        let third = State(agus: Self.offRoute)
+        let service = MockTripService(states: [atCheckpoint, atCheckpoint, third])
+        let gate = AlertSaveGate()
+        service.whileAdvancingCheckpoint = { await gate.Hold() }
+        let navigator = MockTripMapNavigator(results: [.success(Fixtures.Guidance())])
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.agusID, tripService: service,
+            navigator: navigator, streetNameService: MockStreetNameService(), clock: { Fixtures.now }
+        )
+        let open = Task { await viewModel.Start() }
+
+        await gate.WaitForSave()
+        for _ in 0..<10_000 where navigator.requestedPositions.count < 3 || viewModel.state != third {
+            await Task.yield()
+        }
+
+        // The save is still held, yet the third car position and its turn card went through.
+        #expect(viewModel.state == third)
+        #expect(navigator.requestedPositions.count == 3)
+
+        gate.Release()
+        await open.value
         #expect(service.advancedCheckpointIndexes == [2])
     }
 }

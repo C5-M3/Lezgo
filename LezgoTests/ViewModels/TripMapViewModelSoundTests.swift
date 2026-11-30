@@ -42,6 +42,22 @@ struct TripMapViewModelSoundTests {
         return state
     }
 
+    /// Budi off the route long enough for his own alert, then his phone saving it.
+    private func BudiOffRoute() -> [TripState] {
+        let offRoute = Coordinate(
+            latitude: Fixtures.startPoint.coordinate.latitude + 0.00136,
+            longitude: Fixtures.startPoint.coordinate.longitude
+        )
+        return [30.0, 14].map { secondsAgo in
+            var state = Fixtures.State()
+            if let budi = state.participants.firstIndex(where: { $0.id == Fixtures.budiID }) {
+                state.participants[budi].coordinate = offRoute
+                state.participants[budi].lastSeenAt = Fixtures.now.addingTimeInterval(-secondsAgo)
+            }
+            return state
+        }
+    }
+
     @Test func TheNextTurnIsSpoken() async {
         let speaker = MockNavigationSpeaker()
         let viewModel = MakeViewModel(states: [Fixtures.State()], speaker: speaker)
@@ -71,6 +87,54 @@ struct TripMapViewModelSoundTests {
             .alert(message: String(localized: banner.message)),
             .turn(instruction: "Turn right", meters: 200)
         ])
+    }
+
+    @Test func AnAlertIsSpokenBeforeASlowGuidanceRequest() async throws {
+        let speaker = MockNavigationSpeaker()
+        let navigator = MockTripMapNavigator(results: [.success(Fixtures.Guidance())])
+        let gate = AlertSaveGate()
+        navigator.whileRequestingGuidance = { await gate.Hold() }
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.budiID,
+            tripService: MockTripService(states: [StateWithCitraOffRoute()]),
+            navigator: navigator, streetNameService: MockStreetNameService(), clock: { Fixtures.now }
+        )
+        viewModel.sound = TripMapSound(speaker: speaker, preferences: preferences)
+        let open = Task { await viewModel.Start() }
+
+        await gate.WaitForSave()
+
+        let banner = try #require(viewModel.alertBanner)
+        // The chime does not wait for MapKit, and the old turn card is not spoken again.
+        #expect(speaker.announcements == [.alert(message: String(localized: banner.message))])
+
+        gate.Release()
+        await open.value
+        #expect(speaker.announcements == [
+            .alert(message: String(localized: banner.message)),
+            .turn(instruction: "Turn right", meters: 200)
+        ])
+    }
+
+    @Test func MyAlertIsSpokenWhileItsSlowSaveIsStillOnItsWay() async {
+        let speaker = MockNavigationSpeaker()
+        let service = MockTripService(states: BudiOffRoute())
+        let gate = AlertSaveGate()
+        service.whileSavingAlert = { await gate.Hold() }
+        let viewModel = TripMapViewModel(
+            tripID: Fixtures.tripID, myParticipantID: Fixtures.budiID, tripService: service,
+            navigator: MockTripMapNavigator(results: [.success(Fixtures.Guidance())]),
+            streetNameService: MockStreetNameService(), clock: { Fixtures.now }
+        )
+        viewModel.sound = TripMapSound(speaker: speaker, preferences: preferences)
+        let open = Task { await viewModel.Start() }
+
+        await gate.WaitForSave()
+
+        #expect(speaker.announcements.contains(.alert(message: String(localized: .tripMapAlertOffRoute))))
+
+        gate.Release()
+        await open.value
     }
 
     @Test func SoundIsOnByDefault() {

@@ -17,6 +17,8 @@ final class MockTripMapNavigator: TripMapNavigator {
     /// What `TimeLeft` answers: ten minutes unless a test sets another.
     var timeToPointResult: Result<Duration, NavigationUnavailable> = .success(.seconds(600))
     private(set) var requestedPoints: [Coordinate] = []
+    /// Runs while `Guidance` is on its way, before it answers, to look at the map mid-request.
+    var whileRequestingGuidance: (() async -> Void)?
 
     init(results: [Result<TripMapGuidance, NavigationUnavailable>]) {
         self.results = results
@@ -24,6 +26,7 @@ final class MockTripMapNavigator: TripMapNavigator {
 
     func Guidance(from position: Coordinate, along state: TripState) async throws -> TripMapGuidance {
         requestedPositions.append(position)
+        await whileRequestingGuidance?()
         let result = results.count > 1 ? results.removeFirst() : results.first ?? .failure(NavigationUnavailable())
         return try result.get()
     }
