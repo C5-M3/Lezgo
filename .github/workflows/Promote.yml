@@ -61,7 +61,7 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
-          requiredChecks=("Secret Scan" "XCSSET Malware Scan" "SwiftLint")
+          requiredChecks=("Secret Scan" "XCSSET Malware Scan" "SwiftLint" "Architecture Decision Records" "App Version Scripts")
 
           Report() {
             echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -35,7 +35,8 @@ goodCommits=("test(login): add failing test for empty email" "feat(login): valid
 
 # Branch names
 ExpectCheck "feature branch into dev passes" pass "feature/issue-12-add-login" dev "feat: add login" "${goodCommits[@]}"
-ExpectCheck "short feat prefix passes" pass "feat/add-login" dev "feat: add login" "${goodCommits[@]}"
+ExpectCheck "short feat prefix fails" fail "feat/add-login" dev "feat: add login" "${goodCommits[@]}"
+ExpectCheck "short fix prefix fails" fail "fix/add-login" dev "fix: add login" "${goodCommits[@]}"
 ExpectCheck "bugfix branch passes" pass "bugfix/issue-3-fix-crash" dev "fix: crash on empty list" "fix: handle empty list"
 ExpectCheck "chore branch passes" pass "chore/issue-21-add-github-workflows" dev "chore: add workflows" "ci: add workflows"
 ExpectCheck "unknown prefix fails" fail "feature-login" dev "feat: add login" "${goodCommits[@]}"

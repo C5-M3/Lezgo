@@ -53,9 +53,14 @@ Report() {
 }
 
 # Lists files under the root, skipping git internals and build output.
+# Worktrees are git-ignored and their compiled build output would flood the
+# scan, but only those build output paths are skipped: their source and Xcode
+# bundles must still be scanned for planted payloads.
 ListFiles() {
   find "$rootDir" \
-    \( -name .git -o -name DerivedData -o -name build -o -name .build \) -prune -o \
+    \( -name .git -o -name DerivedData -o -name build -o -name .build \
+       -o -path "$rootDir/.claude/worktrees/*/Build" \
+       -o -path "$rootDir/.claude/worktrees/*/DerivedData" \) -prune -o \
     "$@" -print0
 }
 
