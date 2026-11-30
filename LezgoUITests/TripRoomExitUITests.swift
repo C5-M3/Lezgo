@@ -39,6 +39,31 @@ final class TripRoomExitUITests: TripRoomUITestCase {
         Attach(named: "Leader exit alert")
     }
 
+    /// The round leave button replaces Back in the top-left corner (US-07, #472). Compare with the status bar, not a
+    /// fixed y, because the safe-area height differs between devices and orientations.
+    @MainActor
+    func testLeaveButtonSitsBelowStatusBarAtTopLeft() throws {
+        Launch(debugScreen: "tripRoomLeader")
+
+        let leave = app.buttons["End Trip"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 10))
+        let statusBar = app.statusBars.firstMatch
+        XCTAssertTrue(statusBar.waitForExistence(timeout: 3))
+
+        let statusBarBottom = statusBar.frame.maxY
+        XCTAssertGreaterThanOrEqual(leave.frame.minX, 0, "Leave button has no valid x position")
+        XCTAssertLessThan(leave.frame.minX, 30, "Leave button is not at the left edge")
+        XCTAssertGreaterThanOrEqual(leave.frame.minY, statusBarBottom, "Leave button covers the status bar")
+        XCTAssertLessThan(
+            leave.frame.minY,
+            statusBarBottom + 20,
+            "Leave button is \(leave.frame.minY - statusBarBottom) pt below the status bar; expected under 20 pt"
+        )
+        XCTAssertGreaterThanOrEqual(leave.frame.width, 44, "Leave button is narrower than the minimum touch target")
+        XCTAssertGreaterThanOrEqual(leave.frame.height, 44, "Leave button is shorter than the minimum touch target")
+        Attach(named: "Leave button at top left")
+    }
+
     /// The leader exits on another phone, so the member is told and the room closes on OK.
     @MainActor
     func testMemberIsToldTheLeaderEndedTheTrip() throws {
