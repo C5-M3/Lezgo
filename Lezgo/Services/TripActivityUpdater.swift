@@ -26,7 +26,7 @@ final class TripActivityUpdater {
     private let activity: any TripLiveActivity
     private let clock: () -> Date
     private var hasEndedLeftovers = false
-    /// The trip map whose activity is shown, or that iOS refused one for.
+    /// The trip map whose activity is shown; cleared on a refusal so the next tick retries.
     private var shownFor: ObjectIdentifier?
     private var isShowing = false
     private var sentState: TripActivityAttributes.ContentState?
@@ -67,8 +67,15 @@ final class TripActivityUpdater {
     }
 
     private func Start(_ snapshot: Snapshot) {
+        guard activity.Start(snapshot.attributes, state: snapshot.state) else {
+            shownFor = nil
+            isShowing = false
+            sentState = nil
+            sentAt = nil
+            return
+        }
         shownFor = snapshot.tripMapID
-        isShowing = activity.Start(snapshot.attributes, state: snapshot.state)
+        isShowing = true
         sentState = snapshot.state
         sentAt = clock()
     }
