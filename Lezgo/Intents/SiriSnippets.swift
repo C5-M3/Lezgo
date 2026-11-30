@@ -116,6 +116,13 @@ enum SiriSnippets {
         )
     }
 
+    /// The arrival card only when the save happened: on a failed or busy save Siri already says so, and a card that
+    /// marks this car "Arrived" would contradict the spoken answer.
+    static func ArrivedCard(for result: SiriArrivalResult, on tripMap: TripMapViewModel) -> SiriArrivedSnippet? {
+        guard result.wasSaved, let answers = tripMap.SiriAnswers() else { return nil }
+        return Arrived(answers, on: tripMap)
+    }
+
     /// Every car's robot, this phone's car first and counted as arrived.
     static func Arrived(_ answers: TripAnswers, on tripMap: TripMapViewModel) -> SiriArrivedSnippet {
         let state = answers.state

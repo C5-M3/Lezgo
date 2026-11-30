@@ -151,7 +151,8 @@ struct TripMapViewModelSiriTests {
         let answer = await viewModel.ArriveFromSiri(Confirmation())
 
         #expect(service.markedArrivals == [Fixtures.destination.id])
-        #expect(answer == "You've arrived. Waiting for everyone to arrive.")
+        #expect(answer.sentence == "You've arrived. Waiting for everyone to arrive.")
+        #expect(answer.wasSaved)
     }
 
     @Test func TheLastCarToArriveHearsEveryoneHasArrived() async {
@@ -164,7 +165,8 @@ struct TripMapViewModelSiriTests {
 
         let answer = await viewModel.ArriveFromSiri(Confirmation())
 
-        #expect(answer == "Everyone has arrived!")
+        #expect(answer.sentence == "Everyone has arrived!")
+        #expect(answer.wasSaved)
     }
 
     @Test func ALeaderAloneHearsYouHaveArrived() async {
@@ -175,7 +177,8 @@ struct TripMapViewModelSiriTests {
 
         let answer = await viewModel.ArriveFromSiri(Confirmation())
 
-        #expect(answer == "You have arrived!")
+        #expect(answer.sentence == "You have arrived!")
+        #expect(answer.wasSaved)
     }
 
     @Test func AFailedSaveIsSpokenNotLeftOnTheMap() async {
@@ -185,7 +188,8 @@ struct TripMapViewModelSiriTests {
 
         let answer = await viewModel.ArriveFromSiri(Confirmation())
 
-        #expect(answer == "Couldn't save your arrival. Check your connection and try again.")
+        #expect(answer.sentence == "Couldn't save your arrival. Check your connection and try again.")
+        #expect(answer.wasSaved == false)
         #expect(viewModel.manualArrival.errorMessage == nil)
     }
 
@@ -207,7 +211,8 @@ struct TripMapViewModelSiriTests {
         _ = await first.value
 
         #expect(service.markedArrivals.count == 1)
-        #expect(second == TripAnswers.arrivalFailed)
+        #expect(second.sentence == TripAnswers.arrivalFailed)
+        #expect(second.wasSaved == false)
         #expect(viewModel.manualArrival.errorMessage == nil)
     }
 }

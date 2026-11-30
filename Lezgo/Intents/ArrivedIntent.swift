@@ -30,9 +30,9 @@ struct ArrivedIntent: AppIntent {
             ) {
                 SiriArrivalSnippet(confirmation: confirmation)
             }
-            let sentence = await tripMap.ArriveFromSiri(confirmation)
-            let card = tripMap.SiriAnswers().map { SiriSnippets.Arrived($0, on: tripMap) }
-            return .result(dialog: IntentDialog(stringLiteral: sentence), view: card)
+            let result = await tripMap.ArriveFromSiri(confirmation)
+            let card = SiriSnippets.ArrivedCard(for: result, on: tripMap)
+            return .result(dialog: IntentDialog(stringLiteral: result.sentence), view: card)
         }
     }
 }
