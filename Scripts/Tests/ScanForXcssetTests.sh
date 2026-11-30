@@ -117,6 +117,17 @@ project="$(MakeProject machOBinary)"
 printf '\xcf\xfa\xed\xfe\x07\x00\x00\x01' > "$project/App/helper"
 ExpectScan "Mach-O binary in repository fails" fail "$project"
 
+project="$(MakeProject machOInWorktreeBuild)"
+mkdir -p "$project/.claude/worktrees/dd-204/Build/Products/Debug"
+printf '\xcf\xfa\xed\xfe\x07\x00\x00\x01' > "$project/.claude/worktrees/dd-204/Build/Products/Debug/helper.o"
+ExpectScan "Mach-O in ignored worktree build dir passes" pass "$project"
+
+project="$(MakeProject machOOutsideWorktreeStillCaught)"
+mkdir -p "$project/.claude/worktrees/dd-204/Build/Products/Debug"
+printf '\xcf\xfa\xed\xfe\x07\x00\x00\x01' > "$project/.claude/worktrees/dd-204/Build/Products/Debug/helper.o"
+printf '\xcf\xfa\xed\xfe\x07\x00\x00\x01' > "$project/App/helper"
+ExpectScan "Mach-O outside worktree build dir is still caught" fail "$project"
+
 project="$(MakeProject compiledAppleScript)"
 echo "data" > "$project/App/run.scpt"
 ExpectScan "compiled AppleScript in repository fails" fail "$project"
