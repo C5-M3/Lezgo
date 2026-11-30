@@ -384,7 +384,7 @@ extension TripMapView {
                 confirmTitle: .tripMapIveArrived,
                 isConfirmDisabled: manualArrival.isSaving,
                 onCancel: manualArrival.Cancel,
-                onConfirm: { Task { await manualArrival.Confirm(confirmation) } }
+                onConfirm: { Task { _ = await manualArrival.Confirm(confirmation) } }
             )
         }
     }

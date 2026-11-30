@@ -31,6 +31,10 @@ final class MockTripService: TripService {
     private(set) var markedArrivals: [UUID] = []
     /// When set, the next `MarkArrived` throws it once.
     var nextMarkArrivedFailure: TripServiceError?
+    /// Runs when `MarkArrived` starts, before it fails or saves.
+    var onMarkArrivedStarted: (() -> Void)?
+    /// Runs while `MarkArrived` is on its way, before the arrival is recorded.
+    var whileMarkingArrival: (() async -> Void)?
     /// When set, the next `SaveRoute` or `StartNewDestination` throws it once.
     var nextSaveRouteFailure: TripServiceError?
     /// Runs while `SaveRoute` is on its way, before the route is recorded.
@@ -216,10 +220,12 @@ final class MockTripService: TripService {
     }
 
     func MarkArrived(at destinationID: UUID, participantID: UUID, tripID: UUID) async throws {
+        onMarkArrivedStarted?()
         if let failure = nextMarkArrivedFailure {
             nextMarkArrivedFailure = nil
             throw failure
         }
+        await whileMarkingArrival?()
         markedArrivals.append(destinationID)
     }
 
