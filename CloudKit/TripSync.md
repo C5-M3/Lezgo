@@ -135,7 +135,7 @@ File: `Lezgo/Services/TripService.swift`. Every operation is `async`. All but `T
 | `TripUpdates(tripID:)` | Anyone | **A stream:** the trip right away, then on every change | never throws |
 | `StartTrip(tripID:by:)` | Leader | `LOBBY` → `IN_TRIP`, `currentWaypointIndex = 1` | `notAllowed` |
 | `RemoveParticipants(_:tripID:by:)` | Leader | Removes members; the leader cannot remove themselves | `notAllowed` |
-| `SetLeader(_:tripID:replacing:)` | Leader (UI); the service only checks `replacing` | Hands over the lead **only if** `replacing` still leads; never automatic on the road | `conflict`, `notFound` |
+| `SetLeader(_:tripID:replacing:)` | Leader (UI); the service checks no caller / checks `replacing` and the new leader | Hands over the lead **only if** `replacing` still leads; never automatic on the road | `conflict`, `notFound` |
 | `ExitTrip(tripID:participantID:)` | Member | Deletes their participant; the leader must hand over or end instead | `notAllowed` for the leader |
 | `EndTrip(tripID:by:)` | Leader | `LOBBY` → `CANCELLED`, `IN_TRIP` → `ENDED`; ending twice is harmless | `notAllowed` |
 | `UpdateLocation(_:participantID:tripID:)` | Anyone | Position, speed, motion and `lastSeenAt`, about once a second | ignored, not an error, for a member who left |

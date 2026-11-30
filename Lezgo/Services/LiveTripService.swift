@@ -99,7 +99,7 @@ final class LiveTripService: TripService {
     }
 
     /// A conditional save: the trip record is saved only if nobody changed it since it was fetched, so when the
-    /// leader's handover races another save of the trip (for example a second phone on the same account), the first
+    /// leader's handover races another handover (for example a second phone on the same account), the first
     /// wins and the second gets `.conflict`.
     func SetLeader(_ newLeaderID: UUID, tripID: UUID, replacing expectedLeaderID: UUID) async throws {
         try await Run {
