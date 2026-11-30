@@ -34,7 +34,12 @@ struct TripMapView: View {
     @State private var isMapVisible: Bool
     /// The map starts a little zoomed in behind the animation and settles as the camera goes through the O.
     @State private var mapScale: Double
-
+    /// Global map bottom and sheet top; `nil` until measured, so the first frame keeps the old 140 inset.
+    @State private var mapBottom: CGFloat = 0
+    @State private var sheetTop: CGFloat?
+    private var bottomInset: CGFloat {
+        sheetTop.map { AttributionInset.Make(mapBottom: mapBottom, sheetTop: $0, gap: AttributionInset.gap) } ?? 140
+    }
     /// Returns to Home once the map closes; `nil` dismisses the map.
     private let onClose: (() -> Void)?
     /// Opens the Trip Room with the trip back in `LOBBY` after a New Destination; `nil` hides "New Destination".
@@ -62,6 +67,7 @@ struct TripMapView: View {
                 TripMapOnTheGoView(viewModel: viewModel)
             } else {
                 MapContent()
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { mapBottom = $0 }
             }
         }
         .overlay {
@@ -128,9 +134,12 @@ struct TripMapView: View {
         // VoiceOver closes it with its Close button or the escape gesture instead.
         // swiftlint:disable:next accessibility_trait_for_button
         MapLayer(viewModel: viewModel, showsCars: isTripScreenRevealed, compassHeading: mapHeading)
-            // Keeps Apple's Maps logo and Legal link above the bottom card, where they must stay visible, and the
-            // compass under the turn card. Fixed, so the map never changes size as the cards come and go.
-            .safeAreaPadding(.vertical, 140)
+            // Keeps MapKit's logo and Legal link above the card, and the compass below the turn card.
+            .safeAreaPadding(.top, 140)
+            .safeAreaInset(edge: .bottom, spacing: AttributionInset.gap) {
+                Color.clear.frame(height: bottomInset - AttributionInset.gap).allowsHitTesting(false)
+                    .accessibilityElement().accessibilityIdentifier("TripMapAttributionInset")
+            }
             .scaleEffect(mapScale)
             .opacity(isMapVisible ? 1 : 0)
             // Tapping the map anywhere but a car closes the car status.
@@ -143,12 +152,9 @@ struct TripMapView: View {
             }
             .overlay(alignment: .bottom) {
                 if isTripScreenRevealed {
-                    BottomControls(
-                        viewModel: viewModel,
-                        mapHeading: mapHeading,
-                        onNewDestination: NewDestinationAction(),
-                        isSheetExpanded: $isSheetExpanded
-                    )
+                    BottomControls(viewModel: viewModel, mapHeading: mapHeading,
+                                   onNewDestination: NewDestinationAction(), isSheetExpanded: $isSheetExpanded,
+                                   onSheetTopChange: { sheetTop = $0 })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -273,6 +279,7 @@ extension TripMapView {
         let mapHeading: TripMapHeading
         let onNewDestination: (() -> Void)?
         @Binding var isSheetExpanded: Bool
+        let onSheetTopChange: (CGFloat) -> Void
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
         var body: some View {
@@ -287,7 +294,8 @@ extension TripMapView {
                         toggleCamera: viewModel.ToggleCamera
                     )
                 }
-                TripMapSheet(viewModel: viewModel, onNewDestination: onNewDestination, isExpanded: $isSheetExpanded)
+                TripMapSheet(viewModel: viewModel, onNewDestination: onNewDestination,
+                             isExpanded: $isSheetExpanded, onTopChange: onSheetTopChange)
                     .frame(maxWidth: maxCardWidth)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -362,15 +370,6 @@ extension TripMapView {
             case .endTrip(everyoneHasArrived: false): Text(.tripMapEndTripNotEveryoneMessage)
             case .endTrip: nil
             }
-        }
-    }
-}
-
-extension TripMapView {
-    /// The inset that keeps Apple's attribution above the card: the overlap, plus a gap; clamped at zero.
-    enum AttributionInset {
-        static func Make(mapBottom: CGFloat, sheetTop: CGFloat, gap: CGFloat) -> CGFloat {
-            max(0, mapBottom - sheetTop) + gap
         }
     }
 }

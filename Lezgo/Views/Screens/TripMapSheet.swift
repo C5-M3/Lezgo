@@ -18,6 +18,8 @@ struct TripMapSheet: View {
     /// Opens the planner for a New Destination after arriving; `nil` hides the button.
     let onNewDestination: (() -> Void)?
     @Binding var isExpanded: Bool
+    /// Records the card's global top edge so the map can raise its attribution above the card.
+    let onTopChange: (CGFloat) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -58,6 +60,13 @@ struct TripMapSheet: View {
                 if drag.translation.height > Self.dragDistance { PullDown() }
             }
         )
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .global).minY
+        } action: { top in
+            onTopChange(top)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("TripMapBottomSheet")
     }
 
     /// With a car's status open, the grabber closes it; otherwise it opens or closes the card.
