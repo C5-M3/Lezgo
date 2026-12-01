@@ -93,7 +93,7 @@ struct TripMapAttributionInsetTests {
 
     @Test func MaxSheetHeightRejectsNonFiniteInputsAndIgnoresNonFiniteTopCards() {
         let validMap = CGRect(x: 0, y: 59, width: 393, height: 759)
-        let infiniteMap = CGRect(x: 0, y: 59, width: 393, height: .infinity)
+        let infiniteMap = CGRect(x: 0, y: 59, width: 393, height: CGFloat.infinity)
         #expect(
             TripMapView.AttributionInset.MaxSheetHeight(
                 mapFrame: infiniteMap, topCardsBottom: nil, bottomEdge: 852
@@ -162,7 +162,7 @@ struct TripMapAttributionInsetTests {
         let portraitMap = CGRect(x: 0, y: 59, width: 393, height: 759)
         let landscapeMap = CGRect(x: 0, y: 0, width: 844, height: 390)
 
-        let portraitFits = TripMapView.AttributionInset.CameraControlsContext(
+        let portraitFits = TripMapView.CameraControlsContext(
             mapFrame: portraitMap,
             topCardsBottom: 250,
             bottomEdge: 852,
@@ -173,7 +173,7 @@ struct TripMapAttributionInsetTests {
         #expect(TripMapView.AttributionInset.ShouldShowCameraControls(portraitFits))
 
         // Tall XXXL top card leaves less than minSheetHeight (104) below controls (225): 827 - 530 - 225 = 72 < 104
-        let portraitCramped = TripMapView.AttributionInset.CameraControlsContext(
+        let portraitCramped = TripMapView.CameraControlsContext(
             mapFrame: portraitMap,
             topCardsBottom: 530,
             bottomEdge: 852,
@@ -184,7 +184,7 @@ struct TripMapAttributionInsetTests {
         #expect(TripMapView.AttributionInset.ShouldShowCameraControls(portraitCramped) == false)
 
         // Landscape has separate columns for TopCards and CameraControls, so controls remain visible
-        let landscapeFits = TripMapView.AttributionInset.CameraControlsContext(
+        let landscapeFits = TripMapView.CameraControlsContext(
             mapFrame: landscapeMap,
             topCardsBottom: 140,
             bottomEdge: 390,
@@ -211,7 +211,7 @@ struct TripMapAttributionInsetTests {
     }
 
     @Test func InsetTrackerAnimatesOnlyStateTransitionsRegardlessOfCallbackOrder() {
-        let collapsed = TripMapView.AttributionInset.SheetAnimationState(
+        let collapsed = TripMapView.SheetAnimationState(
             isSheetExpanded: false,
             selectedCarID: nil,
             hasArrivalCard: false,
@@ -219,7 +219,7 @@ struct TripMapAttributionInsetTests {
             canMarkArrived: false,
             hasDestination: true
         )
-        let expanded = TripMapView.AttributionInset.SheetAnimationState(
+        let expanded = TripMapView.SheetAnimationState(
             isSheetExpanded: true,
             selectedCarID: nil,
             hasArrivalCard: false,
@@ -227,7 +227,7 @@ struct TripMapAttributionInsetTests {
             canMarkArrived: false,
             hasDestination: true
         )
-        let carSelected = TripMapView.AttributionInset.SheetAnimationState(
+        let carSelected = TripMapView.SheetAnimationState(
             isSheetExpanded: false,
             selectedCarID: UUID(),
             hasArrivalCard: false,
@@ -237,24 +237,27 @@ struct TripMapAttributionInsetTests {
         )
 
         // 1. Sheet reports before Map on initial render -> first expand still animates
-        var sheetFirst = TripMapView.AttributionInset.InsetTracker()
+        var sheetFirst = TripMapView.InsetTracker()
         #expect(sheetFirst.ShouldAnimateSheetTop(for: collapsed) == false)
         sheetFirst.sheetTop = 720
         sheetFirst.UpdateMapFrame(CGRect(x: 0, y: 59, width: 393, height: 759))
-        #expect(sheetFirst.ShouldAnimateSheetTop(for: expanded))
+        let animatesFirstExpand = sheetFirst.ShouldAnimateSheetTop(for: expanded)
+        #expect(animatesFirstExpand)
         sheetFirst.sheetTop = 540
 
         // 2. Rotation: Sheet reports before Map (state unchanged) -> no animation; next expand animates
         #expect(sheetFirst.ShouldAnimateSheetTop(for: expanded) == false)
         sheetFirst.sheetTop = 260
         sheetFirst.UpdateMapFrame(CGRect(x: 0, y: 0, width: 844, height: 390))
-        #expect(sheetFirst.ShouldAnimateSheetTop(for: collapsed))
+        let animatesAfterRotation = sheetFirst.ShouldAnimateSheetTop(for: collapsed)
+        #expect(animatesAfterRotation)
 
         // 3. Map reports before Sheet on initial render & car selection animates
-        var mapFirst = TripMapView.AttributionInset.InsetTracker()
+        var mapFirst = TripMapView.InsetTracker()
         mapFirst.UpdateMapFrame(CGRect(x: 0, y: 59, width: 393, height: 759))
         #expect(mapFirst.ShouldAnimateSheetTop(for: collapsed) == false)
         mapFirst.sheetTop = 720
-        #expect(mapFirst.ShouldAnimateSheetTop(for: carSelected))
+        let animatesCarSelection = mapFirst.ShouldAnimateSheetTop(for: carSelected)
+        #expect(animatesCarSelection)
     }
 }

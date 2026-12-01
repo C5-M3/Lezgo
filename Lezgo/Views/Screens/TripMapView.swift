@@ -12,6 +12,7 @@ import SwiftUI
 struct TripMapView: View {
     @State private var viewModel: TripMapViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @Environment(\.dismiss) private var dismiss
     /// Where CarPlay finds this map, to mirror it while it is on screen (ADR 0023).
@@ -35,11 +36,9 @@ struct TripMapView: View {
     /// The map starts a little zoomed in behind the animation and settles as the camera goes through the O.
     @State private var mapScale: Double
     /// Global map frame, top-card bottom edge, and sheet top; until measured the fallback keeps the old 140 inset.
-    @State private var mapFrame: CGRect = .zero
+    @State private var insetTracker = InsetTracker()
     @State private var topCardsBottom: CGFloat?
     @State private var bottomControlsMaxY: CGFloat = 0
-    @State private var sheetTop: CGFloat?
-    @State private var lastAnimatedMapFrame: CGRect = .zero
     /// Returns to Home once the map closes; `nil` dismisses the map.
     private let onClose: (() -> Void)?
     /// Opens the Trip Room with the trip back in `LOBBY` after a New Destination; `nil` hides "New Destination".
@@ -67,7 +66,9 @@ struct TripMapView: View {
                 TripMapOnTheGoView(viewModel: viewModel)
             } else {
                 MapContent()
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        insetTracker.UpdateMapFrame($0)
+                    }
             }
         }
         .overlay { DialogLayer(viewModel: viewModel, close: Close) }
@@ -128,7 +129,12 @@ struct TripMapView: View {
             // Spacing supplies the 12 pt gap, the spacer height the overlap, so the spacer top meets the sheet top.
             .safeAreaInset(edge: .bottom, spacing: AttributionInset.gap) {
                 Color.clear
-                    .frame(height: AttributionInset.SpacerHeight(mapBottom: mapFrame.maxY, sheetTop: sheetTop))
+                    .frame(
+                        height: AttributionInset.SpacerHeight(
+                            mapBottom: insetTracker.mapFrame.maxY,
+                            sheetTop: insetTracker.sheetTop
+                        )
+                    )
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .accessibilityIdentifier("TripMapAttributionInset")
@@ -150,17 +156,37 @@ struct TripMapView: View {
             }
             .overlay(alignment: .bottom) {
                 if isTripScreenRevealed {
-                    let bottomEdge = bottomControlsMaxY > 0 ? bottomControlsMaxY : mapFrame.maxY
-                    BottomControls(
-                        viewModel: viewModel, mapHeading: mapHeading, onNewDestination: NewDestinationAction(),
-                        isSheetExpanded: $isSheetExpanded,
-                        maxSheetHeight: AttributionInset.MaxSheetHeight(
-                            mapFrame: mapFrame, topCardsBottom: topCardsBottom, bottomEdge: bottomEdge
-                        ),
-                        onSheetTopChange: UpdateSheetTop, onBottomEdgeChange: { bottomControlsMaxY = $0 })
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    BottomOverlay()
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+    }
+
+    private func BottomOverlay() -> some View {
+        let bottomEdge = bottomControlsMaxY > 0 ? bottomControlsMaxY : insetTracker.mapFrame.maxY
+        let controlsContext = CameraControlsContext(
+            mapFrame: insetTracker.mapFrame,
+            topCardsBottom: topCardsBottom,
+            bottomEdge: bottomEdge,
+            isSheetExpanded: isSheetExpanded,
+            isAccessibilityTextSize: dynamicTypeSize.isAccessibilitySize,
+            showsCompass: mapHeading.isTurned
+        )
+        let showsCameraControls = AttributionInset.ShouldShowCameraControls(controlsContext)
+        let overlapsTopCards = AttributionInset.ControlsOverlapTopCards(mapWidth: insetTracker.mapFrame.width)
+        let controlsClearance = (showsCameraControls && overlapsTopCards)
+            ? AttributionInset.ControlsClearance(showsCompass: mapHeading.isTurned)
+            : 0
+        return BottomControls(
+            viewModel: viewModel, mapHeading: mapHeading, onNewDestination: NewDestinationAction(),
+            isSheetExpanded: $isSheetExpanded, showsCameraControls: showsCameraControls,
+            maxSheetHeight: AttributionInset.MaxSheetHeight(
+                mapFrame: insetTracker.mapFrame,
+                topCardsBottom: topCardsBottom,
+                bottomEdge: bottomEdge,
+                controlsClearance: controlsClearance
+            ),
+            onSheetTopChange: UpdateSheetTop, onBottomEdgeChange: { bottomControlsMaxY = $0 })
     }
 
     /// Brings in the map at the right moments of the animation, then removes the yellow.
@@ -203,15 +229,19 @@ struct TripMapView: View {
     }
 
     private func UpdateSheetTop(_ top: CGFloat) {
-        let shouldAnimate = sheetTop != nil && lastAnimatedMapFrame == mapFrame
-        lastAnimatedMapFrame = mapFrame
+        let state = SheetAnimationState(
+            isSheetExpanded: isSheetExpanded,
+            selectedCarID: viewModel.selectedCarID,
+            hasArrivalCard: viewModel.arrivalCard != nil,
+            canEditRoute: viewModel.canEditRoute,
+            canMarkArrived: viewModel.canMarkArrived,
+            hasDestination: viewModel.destinationName != nil
+        )
+        let shouldAnimate = insetTracker.ShouldAnimateSheetTop(for: state)
         let animation = shouldAnimate ? Animation.lezgoPanel.Respecting(reduceMotion: reduceMotion) : nil
-        withAnimation(animation) { sheetTop = top }
+        withAnimation(animation) { insetTracker.sheetTop = top }
     }
 }
-
-/// The widest the turn card and the bottom card get, so they do not stretch across the map in landscape.
-private let maxCardWidth = 480.0
 
 extension TripMapView {
     /// The next turn and any notices, above the map.
@@ -254,13 +284,14 @@ extension TripMapView {
                 } else if let alertBanner = viewModel.alertBanner {
                     // A fade, not a slide: sliding in, the banner would pass behind the turn card.
                     TripMapAlertBanner(banner: alertBanner, onClose: viewModel.DismissAlertBanner)
+                        .accessibilityIdentifier("TripMapAlertBanner")
                         .transition(.opacity)
                 }
             }
             // In landscape the cards stay beside the map instead of stretching across it.
-            .frame(maxWidth: maxCardWidth)
+            .frame(maxWidth: AttributionInset.maxCardWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, AttributionInset.horizontalPadding)
             .padding(.top, verticalSizeClass == .compact ? 8 : 0)
             .animation(Animation.lezgoSwap.Respecting(reduceMotion: reduceMotion), value: Shown())
             .animation(Animation.lezgoSwap.Respecting(reduceMotion: reduceMotion), value: viewModel.alertBanner)
@@ -282,15 +313,14 @@ extension TripMapView {
         let mapHeading: TripMapHeading
         let onNewDestination: (() -> Void)?
         @Binding var isSheetExpanded: Bool
+        let showsCameraControls: Bool
         let maxSheetHeight: CGFloat?
         let onSheetTopChange: (CGFloat) -> Void
         let onBottomEdgeChange: (CGFloat) -> Void
-        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
         var body: some View {
-            VStack(alignment: .trailing, spacing: 14) {
-                // At the largest text sizes the open card and the turn card fill the screen, with no room left.
-                if isSheetExpanded == false || dynamicTypeSize.isAccessibilitySize == false {
+            VStack(alignment: .trailing, spacing: AttributionInset.cameraControlsSpacing) {
+                if showsCameraControls {
                     TripMapCameraControls(
                         mapHeading: mapHeading, cameraMode: viewModel.cameraMode,
                         isMuted: viewModel.sound.isMuted, toggleMute: viewModel.sound.ToggleMute,
@@ -303,10 +333,10 @@ extension TripMapView {
                     viewModel: viewModel, onNewDestination: onNewDestination,
                     isExpanded: $isSheetExpanded, maxHeight: maxSheetHeight, onTopChange: onSheetTopChange
                 )
-                    .frame(maxWidth: maxCardWidth)
+                    .frame(maxWidth: AttributionInset.maxCardWidth)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, AttributionInset.horizontalPadding)
             .padding(.bottom, AttributionInset.bottomPadding)
             // Keeps BottomControls anchored to the screen bottom so .safeAreaInset does not push it into a loop.
             .ignoresSafeArea(edges: .bottom)

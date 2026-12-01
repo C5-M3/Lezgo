@@ -97,30 +97,36 @@ struct TripMapSheet: View {
     }
 }
 
-/// Caps a view's height at `maxHeight` without expanding shorter content to fill that space.
-private struct CappedHeightLayout: Layout {
-    let maxHeight: CGFloat?
+extension TripMapSheet {
+    /// Caps a view's height at `maxHeight` without expanding shorter content to fill that space.
+    private struct CappedHeightLayout: Layout {
+        let maxHeight: CGFloat?
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let subview = subviews.first else { return .zero }
-        let cappedProposal = ProposedViewSize(
-            width: proposal.width,
-            height: CappedHeight(proposal.height)
-        )
-        let childSize = subview.sizeThatFits(cappedProposal)
-        let finalHeight = maxHeight.map { min(childSize.height, $0) } ?? childSize.height
-        return CGSize(width: childSize.width, height: finalHeight)
-    }
+        private var clampedMaxHeight: CGFloat? {
+            maxHeight.flatMap { $0.isFinite ? max(0, $0) : nil }
+        }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let subview = subviews.first else { return }
-        subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let subview = subviews.first else { return .zero }
+            let cappedProposal = ProposedViewSize(
+                width: proposal.width,
+                height: CappedHeight(proposal.height)
+            )
+            let childSize = subview.sizeThatFits(cappedProposal)
+            let finalHeight = clampedMaxHeight.map { min(childSize.height, $0) } ?? childSize.height
+            return CGSize(width: childSize.width, height: finalHeight)
+        }
 
-    private func CappedHeight(_ proposed: CGFloat?) -> CGFloat? {
-        guard let maxHeight else { return proposed }
-        guard let proposed else { return maxHeight }
-        return min(proposed, maxHeight)
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            guard let subview = subviews.first else { return }
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+
+        private func CappedHeight(_ proposed: CGFloat?) -> CGFloat? {
+            guard let clampedMaxHeight else { return proposed }
+            guard let proposed else { return clampedMaxHeight }
+            return min(proposed, clampedMaxHeight)
+        }
     }
 }
 

@@ -109,11 +109,13 @@ struct SimulatedTripMapScreen: View {
     }
 }
 
-/// Applies a forced Dynamic Type size when one is configured, for `#if DEBUG` UI checks.
-private struct ForcedTextSize: ViewModifier {
-    let size: DynamicTypeSize?
-    func body(content: Content) -> some View {
-        if let size { content.dynamicTypeSize(size) } else { content }
+extension SimulatedTripMapScreen {
+    /// Applies a forced Dynamic Type size when one is configured, for `#if DEBUG` UI checks.
+    private struct ForcedTextSize: ViewModifier {
+        let size: DynamicTypeSize?
+        func body(content: Content) -> some View {
+            if let size { content.dynamicTypeSize(size) } else { content }
+        }
     }
 }
 
