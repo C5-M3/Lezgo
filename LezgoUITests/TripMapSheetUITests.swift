@@ -46,7 +46,7 @@ final class TripMapSheetUITests: XCTestCase {
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
         XCTAssertLessThanOrEqual(
-            abs(inset.frame.minY - sheet.frame.minY), 2, "Attribution overlaps the collapsed sheet"
+            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the collapsed sheet"
         )
         Attach(named: "Attribution above the collapsed sheet")
 
@@ -55,16 +55,44 @@ final class TripMapSheetUITests: XCTestCase {
         showActions.tap()
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
         XCTAssertLessThanOrEqual(
-            abs(inset.frame.minY - sheet.frame.minY), 2, "Attribution overlaps the expanded sheet"
+            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the expanded sheet"
         )
         Attach(named: "Attribution above the expanded sheet")
 
         app.buttons["Hide trip actions"].tap()
         XCTAssertTrue(app.buttons["Show trip actions"].waitForExistence(timeout: 10), "The sheet did not collapse")
         XCTAssertLessThanOrEqual(
-            abs(inset.frame.minY - sheet.frame.minY), 2, "Attribution overlaps the sheet after collapsing"
+            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the sheet after collapsing"
         )
         Attach(named: "Attribution above the sheet after collapsing")
+    }
+
+    /// The frame must be read only after the sheet stops moving, or the comparison races the panel animation.
+    @MainActor
+    func testStableFrameWaitsForTheSheetToStopMoving() {
+        app = XCUIApplication()
+        app.launchArguments = ["-DebugScreen", "tripMapLeader"]
+        app.launch()
+        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
+        app.buttons["Show trip actions"].tap()
+        let frame = StableFrame(sheet)
+        XCTAssertGreaterThan(frame.height, 0, "The settled sheet has no height")
+    }
+
+    /// Polls the element's frame until two consecutive reads agree within 1 pt, or a 3 s deadline passes.
+    private func StableFrame(_ element: XCUIElement) -> CGRect {
+        var previous = element.frame
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+            let current = element.frame
+            let settled = abs(current.minX - previous.minX) < 1 && abs(current.minY - previous.minY) < 1
+                && abs(current.width - previous.width) < 1 && abs(current.height - previous.height) < 1
+            if settled { return current }
+            previous = current
+        }
+        return previous
     }
 
     private func Attach(named name: String) {
