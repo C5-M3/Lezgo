@@ -54,6 +54,7 @@ struct SimulatedTripMapScreen: View {
 
     var body: some View {
         TripMapView(viewModel: MakeViewModel(), onReturnToTripRoom: { _ in })
+        .modifier(ForcedTextSize(size: Self.ConfiguredTextSize()))
         .onAppear { if carPlayConnected { CarPlaySession.shared.Connected() } }
         .onDisappear { CarPlaySession.shared.Disconnected() }
         .task {
@@ -77,6 +78,20 @@ struct SimulatedTripMapScreen: View {
         try? await tripService.RemoveParticipants(members, tripID: SampleTrip.tripID, by: SampleTrip.agusID)
     }
 
+    /// `-DebugTextSize <category>` (for example `accessibility5`) forces a Dynamic Type size for UI checks.
+    private static let textSizeArgument = "-DebugTextSize"
+
+    private static func ConfiguredTextSize() -> DynamicTypeSize? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: textSizeArgument), index + 1 < arguments.count else { return nil }
+        switch arguments[index + 1] {
+        case "accessibility5": return .accessibility5
+        case "accessibility3": return .accessibility3
+        case "xxxLarge": return .xxxLarge
+        default: return nil
+        }
+    }
+
     /// The simulated drive speaks like a real trip, so voice guidance can be heard on a phone without other cars.
     /// Xcode previews stay silent.
     private func MakeViewModel() -> TripMapViewModel {
@@ -91,6 +106,14 @@ struct SimulatedTripMapScreen: View {
             viewModel.sound = TripMapSound(speaker: LiveNavigationSpeaker())
         }
         return viewModel
+    }
+}
+
+/// Applies a forced Dynamic Type size when one is configured, for `#if DEBUG` UI checks.
+private struct ForcedTextSize: ViewModifier {
+    let size: DynamicTypeSize?
+    func body(content: Content) -> some View {
+        if let size { content.dynamicTypeSize(size) } else { content }
     }
 }
 

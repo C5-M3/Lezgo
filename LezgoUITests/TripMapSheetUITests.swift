@@ -118,6 +118,27 @@ final class TripMapSheetUITests: XCTestCase {
         Attach(named: "Attribution above the sheet after drag with banner")
     }
 
+    /// At Accessibility XXXL the sheet must not push the attribution off-screen or behind itself (#473).
+    @MainActor
+    func testAttributionStaysAboveTheSheetAtAccessibilityTextSize() {
+        app = XCUIApplication()
+        app.launchArguments = ["-DebugScreen", "tripMapLeader", "-DebugTextSize", "accessibility5"]
+        app.launch()
+        let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
+        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
+        XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
+        app.buttons["Show trip actions"].tap()
+        XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
+        let insetFrame = StableFrame(inset)
+        let sheetFrame = StableFrame(sheet)
+        XCTAssertLessThanOrEqual(insetFrame.minY, sheetFrame.minY + 2, "Attribution is hidden behind the sheet at XXXL")
+        XCTAssertLessThanOrEqual(
+            insetFrame.maxY, app.frame.maxY + 1, "Attribution is pushed off the bottom of the screen"
+        )
+        Attach(named: "Attribution above the sheet at accessibility XXXL")
+    }
+
     private func Attach(named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
