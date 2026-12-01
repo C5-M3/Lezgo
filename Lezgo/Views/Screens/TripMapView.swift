@@ -41,7 +41,6 @@ struct TripMapView: View {
     private var attributionInset: CGFloat {
         AttributionInset.Inset(mapBottom: mapBottom, sheetTop: sheetTop)
     }
-
     /// Returns to Home once the map closes; `nil` dismisses the map.
     private let onClose: (() -> Void)?
     /// Opens the Trip Room with the trip back in `LOBBY` after a New Destination; `nil` hides "New Destination".
