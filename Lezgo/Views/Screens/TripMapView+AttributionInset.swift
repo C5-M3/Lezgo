@@ -8,6 +8,9 @@ import CoreGraphics
 extension TripMapView {
     /// The bottom inset that keeps Apple's attribution above the card: the overlap, clamped at zero, plus a gap,
     /// capped so the attribution never rises above the permanent top clearance.
+    ///
+    /// The inset is dynamic (it follows the sheet), so unlike the old fixed inset it can move the map camera when the
+    /// sheet opens (ADR 0027); that trade-off was checked in the simulator and accepted for issue #473.
     enum AttributionInset {
         static let gap: CGFloat = 12
         /// The permanent top inset that clears the compass below the turn card.
