@@ -34,13 +34,9 @@ struct TripMapView: View {
     @State private var isMapVisible: Bool
     /// The map starts a little zoomed in behind the animation and settles as the camera goes through the O.
     @State private var mapScale: Double
-    /// Global map bottom and sheet top; until both are measured the fallback keeps the old 140 inset.
-    @State private var mapBottom: CGFloat = 0
+    /// Global map frame and sheet top; until both are measured the fallback keeps the old 140 inset.
+    @State private var mapFrame: CGRect = .zero
     @State private var sheetTop: CGFloat?
-
-    private var attributionInset: CGFloat {
-        AttributionInset.Inset(mapBottom: mapBottom, sheetTop: sheetTop)
-    }
     /// Returns to Home once the map closes; `nil` dismisses the map.
     private let onClose: (() -> Void)?
     /// Opens the Trip Room with the trip back in `LOBBY` after a New Destination; `nil` hides "New Destination".
@@ -68,7 +64,7 @@ struct TripMapView: View {
                 TripMapOnTheGoView(viewModel: viewModel)
             } else {
                 MapContent()
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { mapBottom = $0 }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
             }
         }
         .overlay {
@@ -120,12 +116,8 @@ struct TripMapView: View {
         }
         .onChange(of: viewModel.closeReason) {
             // Leaving on purpose needs no message: go straight back to Home.
-            if viewModel.closeReason == .exited || viewModel.closeReason == .ended {
-                Close()
-            }
-            if let session = viewModel.tripRoomSession {
-                onReturnToTripRoom?(session)
-            }
+            if viewModel.closeReason == .exited || viewModel.closeReason == .ended { Close() }
+            if let session = viewModel.tripRoomSession { onReturnToTripRoom?(session) }
         }
     }
 
@@ -138,8 +130,11 @@ struct TripMapView: View {
             .safeAreaPadding(.top, AttributionInset.topClearance)
             // Spacing supplies the 12 pt gap, the spacer height the overlap, so the spacer top meets the sheet top.
             .safeAreaInset(edge: .bottom, spacing: AttributionInset.gap) {
-                Color.clear.frame(height: max(0, attributionInset - AttributionInset.gap)).allowsHitTesting(false)
-                    .accessibilityHidden(true).accessibilityIdentifier("TripMapAttributionInset")
+                Color.clear
+                    .frame(height: AttributionInset.SpacerHeight(mapBottom: mapFrame.maxY, sheetTop: sheetTop))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .accessibilityIdentifier("TripMapAttributionInset")
             }
             .scaleEffect(mapScale)
             .opacity(isMapVisible ? 1 : 0)
@@ -153,9 +148,11 @@ struct TripMapView: View {
             }
             .overlay(alignment: .bottom) {
                 if isTripScreenRevealed {
-                    BottomControls(viewModel: viewModel, mapHeading: mapHeading,
-                                   onNewDestination: NewDestinationAction(), isSheetExpanded: $isSheetExpanded,
-                                   onSheetTopChange: { sheetTop = $0 })
+                    BottomControls(
+                        viewModel: viewModel, mapHeading: mapHeading, onNewDestination: NewDestinationAction(),
+                        isSheetExpanded: $isSheetExpanded,
+                        maxSheetHeight: AttributionInset.MaxSheetHeight(mapHeight: mapFrame.height),
+                        onSheetTopChange: UpdateSheetTop)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -191,17 +188,18 @@ struct TripMapView: View {
     }
 
     private func Close() {
-        if let onClose {
-            onClose()
-        } else {
-            dismiss()
-        }
+        if let onClose { onClose() } else { dismiss() }
     }
 
     /// "New Destination" shows only where the screen that opened the map can take everyone back to the Trip Room.
     private func NewDestinationAction() -> (() -> Void)? {
         guard onReturnToTripRoom != nil else { return nil }
         return viewModel.RequestNewDestination
+    }
+
+    private func UpdateSheetTop(_ top: CGFloat) {
+        let animation = sheetTop == nil ? nil : Animation.lezgoPanel.Respecting(reduceMotion: reduceMotion)
+        withAnimation(animation) { sheetTop = top }
     }
 }
 
@@ -280,6 +278,7 @@ extension TripMapView {
         let mapHeading: TripMapHeading
         let onNewDestination: (() -> Void)?
         @Binding var isSheetExpanded: Bool
+        let maxSheetHeight: CGFloat?
         let onSheetTopChange: (CGFloat) -> Void
         @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -288,20 +287,20 @@ extension TripMapView {
                 // At the largest text sizes the open card and the turn card fill the screen, with no room left.
                 if isSheetExpanded == false || dynamicTypeSize.isAccessibilitySize == false {
                     TripMapCameraControls(
-                        mapHeading: mapHeading,
-                        cameraMode: viewModel.cameraMode,
-                        isMuted: viewModel.sound.isMuted,
-                        toggleMute: viewModel.sound.ToggleMute,
+                        mapHeading: mapHeading, cameraMode: viewModel.cameraMode,
+                        isMuted: viewModel.sound.isMuted, toggleMute: viewModel.sound.ToggleMute,
                         toggleCamera: viewModel.ToggleCamera
                     )
                 }
-                TripMapSheet(viewModel: viewModel, onNewDestination: onNewDestination,
-                             isExpanded: $isSheetExpanded, onTopChange: onSheetTopChange)
-                    .frame(maxWidth: maxCardWidth)
+                TripMapSheet(
+                    viewModel: viewModel, onNewDestination: onNewDestination,
+                    isExpanded: $isSheetExpanded, onTopChange: onSheetTopChange
+                )
+                    .frame(maxWidth: maxCardWidth, maxHeight: maxSheetHeight)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 25)
+            .padding(.bottom, AttributionInset.bottomPadding)
             .ignoresSafeArea(edges: .bottom)
         }
     }
@@ -389,10 +388,8 @@ extension TripMapView {
             ConfirmDialog(
                 title: Text(.tripMapArrivedQuestion(confirmation.destinationName)),
                 message: Text(.tripMapArrivedMessage(distance)),
-                cancelTitle: .tripMapCancel,
-                confirmTitle: .tripMapIveArrived,
-                isConfirmDisabled: manualArrival.isSaving,
-                onCancel: manualArrival.Cancel,
+                cancelTitle: .tripMapCancel, confirmTitle: .tripMapIveArrived,
+                isConfirmDisabled: manualArrival.isSaving, onCancel: manualArrival.Cancel,
                 onConfirm: { Task { _ = await manualArrival.Confirm(confirmation) } }
             )
         }
