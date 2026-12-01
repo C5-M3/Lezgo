@@ -37,9 +37,11 @@ struct TripMapView: View {
     /// Global map bottom and sheet top; until both are measured the fallback keeps the old 140 inset.
     @State private var mapBottom: CGFloat = 0
     @State private var sheetTop: CGFloat?
-    private var bottomInset: CGFloat {
-        AttributionInset.Inset(mapBottom: mapBottom, sheetTop: sheetTop, gap: AttributionInset.gap)
+
+    private var attributionInset: CGFloat {
+        AttributionInset.Inset(mapBottom: mapBottom, sheetTop: sheetTop)
     }
+
     /// Returns to Home once the map closes; `nil` dismisses the map.
     private let onClose: (() -> Void)?
     /// Opens the Trip Room with the trip back in `LOBBY` after a New Destination; `nil` hides "New Destination".
@@ -134,10 +136,10 @@ struct TripMapView: View {
         // VoiceOver closes it with its Close button or the escape gesture instead.
         // swiftlint:disable:next accessibility_trait_for_button
         MapLayer(viewModel: viewModel, showsCars: isTripScreenRevealed, compassHeading: mapHeading)
-            .safeAreaPadding(.top, 140)
+            .safeAreaPadding(.top, AttributionInset.topClearance)
             // Spacing supplies the 12 pt gap, the spacer height the overlap, so the spacer top meets the sheet top.
             .safeAreaInset(edge: .bottom, spacing: AttributionInset.gap) {
-                Color.clear.frame(height: bottomInset - AttributionInset.gap).allowsHitTesting(false)
+                Color.clear.frame(height: max(0, attributionInset - AttributionInset.gap)).allowsHitTesting(false)
                     .accessibilityHidden(true).accessibilityIdentifier("TripMapAttributionInset")
             }
             .scaleEffect(mapScale)

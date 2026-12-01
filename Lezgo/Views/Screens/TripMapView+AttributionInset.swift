@@ -3,24 +3,24 @@
 //  Lezgo
 //
 
-import SwiftUI
+import CoreGraphics
 
 extension TripMapView {
-    /// The inset that keeps Apple's attribution above the card: the overlap, plus a gap; clamped at zero.
+    /// The bottom inset that keeps Apple's attribution above the card: the overlap, clamped at zero, plus a gap,
+    /// capped so the attribution never rises above the permanent top clearance.
     enum AttributionInset {
         static let gap: CGFloat = 12
-        /// The legacy fixed inset, held until both edges are measured. The separate permanent 140 pt top inset clears
-        /// the compass below the turn card; it is not this fallback.
+        /// The permanent top inset that clears the compass below the turn card.
+        static let topClearance: CGFloat = 140
+        /// Held until both edges are measured.
         static let fallback: CGFloat = 140
 
-        static func Make(mapBottom: CGFloat, sheetTop: CGFloat, gap: CGFloat) -> CGFloat {
-            max(0, mapBottom - sheetTop) + gap
-        }
-
         /// `fallback` until the map bottom and sheet top have both been measured.
-        static func Inset(mapBottom: CGFloat, sheetTop: CGFloat?, gap: CGFloat) -> CGFloat {
+        static func Inset(mapBottom: CGFloat, sheetTop: CGFloat?) -> CGFloat {
             guard mapBottom > 0, let sheetTop else { return fallback }
-            return Make(mapBottom: mapBottom, sheetTop: sheetTop, gap: gap)
+            let overlap = max(0, mapBottom - sheetTop)
+            let cap = max(gap, mapBottom - topClearance - gap)
+            return min(overlap + gap, cap)
         }
     }
 }
