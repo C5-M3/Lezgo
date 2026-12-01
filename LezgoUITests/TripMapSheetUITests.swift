@@ -95,6 +95,29 @@ final class TripMapSheetUITests: XCTestCase {
         return previous
     }
 
+    /// The attribution must follow the sheet when the driver drags it, with a warning banner showing (#473).
+    @MainActor
+    func testAttributionFollowsADragAndStaysAboveTheBanner() {
+        app = XCUIApplication()
+        app.launchArguments = ["-DebugScreen", "tripMapLeaderSeesMemberOffRoute"]
+        app.launch()
+        let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
+        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
+        XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
+        let grabber = app.buttons["Show trip actions"]
+        XCTAssertTrue(grabber.waitForExistence(timeout: 10), "The collapsed sheet has no grabber")
+        let dragStart = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let dragEnd = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1))
+        dragStart.press(forDuration: 0.2, thenDragTo: dragEnd)
+        XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand after the drag")
+        XCTAssertLessThanOrEqual(
+            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2,
+            "Attribution overlaps the sheet after a drag with a warning banner showing"
+        )
+        Attach(named: "Attribution above the sheet after drag with banner")
+    }
+
     private func Attach(named name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
