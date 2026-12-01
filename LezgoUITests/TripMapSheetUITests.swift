@@ -28,16 +28,18 @@ final class TripMapSheetUITests: XCTestCase {
         Launch(arguments: ["-DebugScreen", "tripMapArrivalCardGone"])
         let endTrip = app.buttons["End Trip"]
         XCTAssertTrue(endTrip.waitForExistence(timeout: 10), "The arrival card never opened the sheet")
+        let inset = Element("TripMapAttributionInset")
         let sheet = Element("TripMapBottomSheet")
         let topCards = Element("TripMapTopCards")
         let cameraControls = Element("TripMapCameraControls")
+        XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
         XCTAssertTrue(topCards.waitForExistence(timeout: 10), "The top cards are missing")
         XCTAssertTrue(cameraControls.waitForExistence(timeout: 10), "The camera controls are missing")
-        let frames = StableFrames([sheet, topCards, cameraControls])
-        AssertSheetAnchoredToBottom(frames[0])
+        let frames = StableFrames([inset, sheet, topCards, cameraControls])
+        AssertSheetAnchoredToBottom(frames[1], insetFrame: frames[0])
         XCTAssertGreaterThanOrEqual(
-            frames[2].minY, frames[1].maxY - 1, "Camera controls overlap the arrival top card"
+            frames[3].minY, frames[2].maxY - 1, "Camera controls overlap the arrival top card"
         )
         Attach(named: "Open sheet with the arrival card")
 
@@ -65,7 +67,7 @@ final class TripMapSheetUITests: XCTestCase {
 
         let collapsed = StableFrames([inset, sheet, topCards, cameraControls])
         XCTAssertLessThanOrEqual(abs(collapsed[0].minY - collapsed[1].minY), 2, "Attribution overlaps collapsed sheet")
-        AssertSheetAnchoredToBottom(collapsed[1])
+        AssertSheetAnchoredToBottom(collapsed[1], insetFrame: collapsed[0])
         XCTAssertGreaterThanOrEqual(
             collapsed[3].minY, collapsed[2].maxY - 1, "Camera controls overlap top cards when collapsed"
         )
@@ -77,7 +79,7 @@ final class TripMapSheetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
         let expanded = StableFrames([inset, sheet, topCards, cameraControls])
         XCTAssertLessThanOrEqual(abs(expanded[0].minY - expanded[1].minY), 2, "Attribution overlaps expanded sheet")
-        AssertSheetAnchoredToBottom(expanded[1])
+        AssertSheetAnchoredToBottom(expanded[1], insetFrame: expanded[0])
         XCTAssertGreaterThanOrEqual(
             expanded[3].minY, expanded[2].maxY - 1, "Camera controls overlap top cards when expanded"
         )
@@ -89,7 +91,7 @@ final class TripMapSheetUITests: XCTestCase {
         XCTAssertLessThanOrEqual(
             abs(recollapsed[0].minY - recollapsed[1].minY), 2, "Attribution overlaps the sheet after collapsing"
         )
-        AssertSheetAnchoredToBottom(recollapsed[1])
+        AssertSheetAnchoredToBottom(recollapsed[1], insetFrame: recollapsed[0])
         XCTAssertGreaterThanOrEqual(
             recollapsed[3].minY, recollapsed[2].maxY - 1, "Camera controls overlap top cards after collapsing"
         )
@@ -100,9 +102,12 @@ final class TripMapSheetUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func AssertSheetAnchoredToBottom(_ sheetFrame: CGRect) {
+    private func AssertSheetAnchoredToBottom(_ sheetFrame: CGRect, insetFrame: CGRect) {
         XCTAssertLessThanOrEqual(
-            abs(sheetFrame.maxY - (app.frame.maxY - 25)), 4, "Bottom sheet floated away from bottom padding"
+            abs(sheetFrame.maxY - (insetFrame.maxY - 25)), 4, "Bottom sheet floated away from bottom padding"
+        )
+        XCTAssertGreaterThanOrEqual(
+            sheetFrame.maxY, app.frame.maxY - 70, "Bottom sheet is too high above the bottom of the screen"
         )
     }
 
@@ -148,7 +153,7 @@ final class TripMapSheetUITests: XCTestCase {
             abs(frames[0].minY - frames[1].minY), 2,
             "Attribution overlaps the sheet after a drag with a warning banner showing"
         )
-        AssertSheetAnchoredToBottom(frames[1])
+        AssertSheetAnchoredToBottom(frames[1], insetFrame: frames[0])
         XCTAssertGreaterThanOrEqual(
             frames[3].minY, frames[2].maxY - 1, "Camera controls overlap the turn card or warning banner"
         )
@@ -179,7 +184,7 @@ final class TripMapSheetUITests: XCTestCase {
             insetFrame.minY - 44, topCardsFrame.maxY - 2,
             "Attribution area is pushed behind the turn card at XXXL"
         )
-        AssertSheetAnchoredToBottom(sheetFrame)
+        AssertSheetAnchoredToBottom(sheetFrame, insetFrame: insetFrame)
         Attach(named: "Attribution above the sheet at accessibility XXXL")
     }
 
