@@ -14,14 +14,18 @@ final class TripMapSheetUITests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+    }
+
+    private func Launch(arguments: [String]) {
         app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripMapArrivalCardGone"]
+        app.launchArguments = arguments
         app.launch()
     }
 
     /// After a route change moves the destination, the sheet must collapse back to "Show trip actions".
     @MainActor
     func testBottomCardClosesWhenTheArrivalCardGoesAway() throws {
+        Launch(arguments: ["-DebugScreen", "tripMapArrivalCardGone"])
         let endTrip = app.buttons["End Trip"]
         XCTAssertTrue(endTrip.waitForExistence(timeout: 10), "The arrival card never opened the sheet")
         Attach(named: "Open sheet with the arrival card")
@@ -36,9 +40,7 @@ final class TripMapSheetUITests: XCTestCase {
     /// MapKit's Apple Maps attribution must sit immediately above the bottom sheet at every sheet height (#473).
     @MainActor
     func testAttributionSitsAboveTheBottomSheetAtEveryHeight() {
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripMapLeader"]
-        app.launch()
+        Launch(arguments: ["-DebugScreen", "tripMapLeader"])
 
         let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
         let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
@@ -53,6 +55,7 @@ final class TripMapSheetUITests: XCTestCase {
         let showActions = app.buttons["Show trip actions"]
         XCTAssertTrue(showActions.waitForExistence(timeout: 10), "The collapsed sheet has no grabber")
         showActions.tap()
+        AssertAttributionTracksSheetDuringTransition(inset: inset, sheet: sheet)
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
         XCTAssertLessThanOrEqual(
             abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the expanded sheet"
@@ -60,6 +63,7 @@ final class TripMapSheetUITests: XCTestCase {
         Attach(named: "Attribution above the expanded sheet")
 
         app.buttons["Hide trip actions"].tap()
+        AssertAttributionTracksSheetDuringTransition(inset: inset, sheet: sheet)
         XCTAssertTrue(app.buttons["Show trip actions"].waitForExistence(timeout: 10), "The sheet did not collapse")
         XCTAssertLessThanOrEqual(
             abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the sheet after collapsing"
@@ -67,17 +71,17 @@ final class TripMapSheetUITests: XCTestCase {
         Attach(named: "Attribution above the sheet after collapsing")
     }
 
-    /// The frame must be read only after the sheet stops moving, or the comparison races the panel animation.
-    @MainActor
-    func testStableFrameWaitsForTheSheetToStopMoving() {
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripMapLeader"]
-        app.launch()
-        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
-        app.buttons["Show trip actions"].tap()
-        let frame = StableFrame(sheet)
-        XCTAssertGreaterThan(frame.height, 0, "The settled sheet has no height")
+    /// Samples inset and sheet frames across the 0.4 s panel spring so a dropped/un-animated inset fails.
+    private func AssertAttributionTracksSheetDuringTransition(inset: XCUIElement, sheet: XCUIElement) {
+        for sample in 0..<6 {
+            Thread.sleep(forTimeInterval: 0.05)
+            let insetMinY = inset.frame.minY
+            let sheetMinY = sheet.frame.minY
+            XCTAssertLessThanOrEqual(
+                insetMinY, sheetMinY + 40,
+                "Attribution dropped behind the sheet during transition sample \(sample)"
+            )
+        }
     }
 
     /// Polls the element's frame until two consecutive reads agree within 1 pt, or a 5 s deadline passes.
@@ -101,9 +105,7 @@ final class TripMapSheetUITests: XCTestCase {
     /// The attribution must follow the sheet when the driver drags it, with a warning banner showing (#473).
     @MainActor
     func testAttributionFollowsADragAndStaysAboveTheBanner() {
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripMapLeaderSeesMemberOffRoute"]
-        app.launch()
+        Launch(arguments: ["-DebugScreen", "tripMapLeaderSeesMemberOffRoute"])
         let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
         let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
@@ -124,9 +126,7 @@ final class TripMapSheetUITests: XCTestCase {
     /// At Accessibility XXXL the sheet must not push the attribution off-screen or behind itself (#473).
     @MainActor
     func testAttributionStaysAboveTheSheetAtAccessibilityTextSize() {
-        app = XCUIApplication()
-        app.launchArguments = ["-DebugScreen", "tripMapLeader", "-DebugTextSize", "accessibility5"]
-        app.launch()
+        Launch(arguments: ["-DebugScreen", "tripMapLeader", "-DebugTextSize", "accessibility5"])
         let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
         let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
@@ -137,7 +137,8 @@ final class TripMapSheetUITests: XCTestCase {
         let sheetFrame = StableFrame(sheet)
         XCTAssertLessThanOrEqual(insetFrame.minY, sheetFrame.minY + 2, "Attribution is hidden behind the sheet at XXXL")
         XCTAssertGreaterThanOrEqual(
-            insetFrame.minY, app.frame.minY - 1, "Attribution is pushed off the top of the screen at XXXL"
+            insetFrame.minY, app.frame.minY + 140 - 1,
+            "Attribution is pushed into the top clearance at XXXL"
         )
         Attach(named: "Attribution above the sheet at accessibility XXXL")
     }
