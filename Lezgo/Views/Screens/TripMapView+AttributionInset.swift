@@ -33,13 +33,6 @@ extension TripMapView {
             return max(0, mapBottom - sheetTop)
         }
 
-        /// Caps the sheet height so it scrolls internally instead of pushing the attribution into `topClearance`.
-        static func MaxSheetHeight(mapHeight: CGFloat) -> CGFloat? {
-            guard mapHeight > 0 else { return nil }
-            let reserved = topClearance + gap + bottomPadding + attributionClearance
-            return max(0, mapHeight - reserved)
-        }
-
         /// Caps the sheet height so it scrolls internally below `TopCards` and the attribution area, while never
         /// shrinking below `minSheetHeight` so the grabber and trip actions remain reachable.
         static func MaxSheetHeight(
@@ -47,7 +40,11 @@ extension TripMapView {
             topCardsBottom: CGFloat?,
             bottomEdge: CGFloat
         ) -> CGFloat? {
-            nil
+            guard mapFrame.height > 0, bottomEdge > 0 else { return nil }
+            let topEdge = max(mapFrame.minY + topClearance, topCardsBottom ?? 0)
+            let sheetBottom = bottomEdge - bottomPadding
+            let available = sheetBottom - (topEdge + attributionClearance + gap)
+            return max(minSheetHeight, available)
         }
     }
 }

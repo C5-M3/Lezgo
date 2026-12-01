@@ -18,6 +18,8 @@ struct TripMapSheet: View {
     /// Opens the planner for a New Destination after arriving; `nil` hides the button.
     let onNewDestination: (() -> Void)?
     @Binding var isExpanded: Bool
+    /// Maximum height before `ViewThatFits` switches to `ScrollView`, without stretching shorter content.
+    let maxHeight: CGFloat?
     /// Records the card's global top edge so the map can raise its attribution above the card.
     let onTopChange: (CGFloat) -> Void
 
@@ -27,24 +29,26 @@ struct TripMapSheet: View {
     private static let dragDistance = 24.0
 
     var body: some View {
-        ZStack(alignment: .top) {
-            ViewThatFits(in: .vertical) {
-                Content(viewModel: viewModel, onNewDestination: onNewDestination, isExpanded: isExpanded)
-                ScrollView {
+        CappedHeightLayout(maxHeight: maxHeight) {
+            ZStack(alignment: .top) {
+                ViewThatFits(in: .vertical) {
                     Content(viewModel: viewModel, onNewDestination: onNewDestination, isExpanded: isExpanded)
+                    ScrollView {
+                        Content(viewModel: viewModel, onNewDestination: onNewDestination, isExpanded: isExpanded)
+                    }
                 }
-            }
 
-            Button(action: TapGrabber, label: {
-                Capsule()
-                    .fill(Color(.tripCardSubtext))
-                    .frame(width: 40, height: 3)
-                    .padding(.top, 9)
-                    .frame(width: 160, height: 44, alignment: .top)
-                    .contentShape(.rect)
-            })
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(GrabberLabel()))
+                Button(action: TapGrabber, label: {
+                    Capsule()
+                        .fill(Color(.tripCardSubtext))
+                        .frame(width: 40, height: 3)
+                        .padding(.top, 9)
+                        .frame(width: 160, height: 44, alignment: .top)
+                        .contentShape(.rect)
+                })
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(GrabberLabel()))
+            }
         }
         .frame(maxWidth: .infinity)
         .foregroundStyle(Color(.tripCardText))
@@ -90,6 +94,33 @@ struct TripMapSheet: View {
 
     private func SetExpanded(_ expanded: Bool) {
         withAnimation(Animation.lezgoPanel.Respecting(reduceMotion: reduceMotion)) { isExpanded = expanded }
+    }
+}
+
+/// Caps a view's height at `maxHeight` without expanding shorter content to fill that space.
+private struct CappedHeightLayout: Layout {
+    let maxHeight: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else { return .zero }
+        let cappedProposal = ProposedViewSize(
+            width: proposal.width,
+            height: CappedHeight(proposal.height)
+        )
+        let childSize = subview.sizeThatFits(cappedProposal)
+        let finalHeight = maxHeight.map { min(childSize.height, $0) } ?? childSize.height
+        return CGSize(width: childSize.width, height: finalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let subview = subviews.first else { return }
+        subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+
+    private func CappedHeight(_ proposed: CGFloat?) -> CGFloat? {
+        guard let maxHeight else { return proposed }
+        guard let proposed else { return maxHeight }
+        return min(proposed, maxHeight)
     }
 }
 
