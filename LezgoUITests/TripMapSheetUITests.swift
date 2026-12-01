@@ -21,12 +21,6 @@ final class TripMapSheetUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func Launch(arguments: [String]) {
-        app = XCUIApplication()
-        app.launchArguments = arguments
-        app.launch()
-    }
-
     /// After a route change moves the destination, the sheet must collapse back to "Show trip actions".
     @MainActor
     func testBottomCardClosesWhenTheArrivalCardGoesAway() throws {
@@ -104,40 +98,6 @@ final class TripMapSheetUITests: XCTestCase {
             recollapsed[3].minY, recollapsed[2].maxY - 1, "Camera controls overlap top cards after collapsing"
         )
         Attach(named: "Attribution above the sheet after collapsing")
-    }
-
-    private func Element(_ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
-    }
-
-    private func AssertSheetAnchoredToBottom(_ sheetFrame: CGRect, insetFrame: CGRect) {
-        XCTAssertLessThanOrEqual(
-            abs(sheetFrame.maxY - (insetFrame.maxY - Self.sheetBottomPadding)), 4,
-            "Bottom sheet floated away from bottom padding"
-        )
-        XCTAssertGreaterThanOrEqual(
-            sheetFrame.maxY, app.frame.maxY - 70, "Bottom sheet is too high above the bottom of the screen"
-        )
-    }
-
-    /// Polls all elements together until two consecutive non-empty reads agree within 1 pt, or a 5 s deadline passes.
-    private func StableFrames(_ elements: [XCUIElement]) -> [CGRect] {
-        var previous = elements.map(\.frame)
-        let deadline = Date().addingTimeInterval(5)
-        var settled = false
-        while Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.05)
-            let current = elements.map(\.frame)
-            settled = zip(previous, current).allSatisfy { old, new in
-                !new.isEmpty
-                    && abs(new.minX - old.minX) < 1 && abs(new.minY - old.minY) < 1
-                    && abs(new.width - old.width) < 1 && abs(new.height - old.height) < 1
-            }
-            if settled { return current }
-            previous = current
-        }
-        XCTAssertTrue(settled, "The frames did not settle within 5 s")
-        return previous
     }
 
     /// The attribution must follow the sheet when the driver drags it, with a warning banner showing (#473).
@@ -237,13 +197,12 @@ final class TripMapSheetUITests: XCTestCase {
 
     /// In landscape the attribution must stay aligned above the sheet and clear of top cards (#473).
     @MainActor
-    func testAttributionStaysAboveTheSheetInLandscape() {
+    func testAttributionStaysAboveTheSheetInLandscape() throws {
         addTeardownBlock {
             await MainActor.run {
                 XCUIDevice.shared.orientation = .portrait
             }
         }
-        XCUIDevice.shared.orientation = .landscapeLeft
         Launch(arguments: ["-DebugScreen", "tripMapLeader"])
 
         let inset = Element("TripMapAttributionInset")
@@ -252,6 +211,16 @@ final class TripMapSheetUITests: XCTestCase {
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
         XCTAssertTrue(topCards.waitForExistence(timeout: 10), "The top cards are missing")
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline, app.frame.width <= app.frame.height {
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        try XCTSkipIf(
+            app.frame.width <= app.frame.height,
+            "This device is locked to portrait (UISupportedInterfaceOrientations)"
+        )
 
         let collapsed = StableFrames([inset, sheet, topCards])
         XCTAssertLessThanOrEqual(
@@ -265,7 +234,9 @@ final class TripMapSheetUITests: XCTestCase {
         AssertSheetAnchoredToBottom(collapsed[1], insetFrame: collapsed[0])
         Attach(named: "Attribution above the collapsed sheet in landscape")
 
-        app.buttons["Show trip actions"].tap()
+        let showActions = app.buttons["Show trip actions"]
+        XCTAssertTrue(showActions.waitForExistence(timeout: 10), "The collapsed sheet has no grabber in landscape")
+        showActions.tap()
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand in landscape")
         let expanded = StableFrames([inset, sheet, topCards])
         XCTAssertLessThanOrEqual(
@@ -278,6 +249,48 @@ final class TripMapSheetUITests: XCTestCase {
         )
         AssertSheetAnchoredToBottom(expanded[1], insetFrame: expanded[0])
         Attach(named: "Attribution above the expanded sheet in landscape")
+    }
+}
+
+extension TripMapSheetUITests {
+    private func Launch(arguments: [String]) {
+        app = XCUIApplication()
+        app.launchArguments = arguments
+        app.launch()
+    }
+
+    private func Element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func AssertSheetAnchoredToBottom(_ sheetFrame: CGRect, insetFrame: CGRect) {
+        XCTAssertLessThanOrEqual(
+            abs(sheetFrame.maxY - (insetFrame.maxY - Self.sheetBottomPadding)), 4,
+            "Bottom sheet floated away from bottom padding"
+        )
+        XCTAssertGreaterThanOrEqual(
+            sheetFrame.maxY, app.frame.maxY - 70, "Bottom sheet is too high above the bottom of the screen"
+        )
+    }
+
+    /// Polls all elements together until two consecutive non-empty reads agree within 1 pt, or a 5 s deadline passes.
+    private func StableFrames(_ elements: [XCUIElement]) -> [CGRect] {
+        var previous = elements.map(\.frame)
+        let deadline = Date().addingTimeInterval(5)
+        var settled = false
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+            let current = elements.map(\.frame)
+            settled = zip(previous, current).allSatisfy { old, new in
+                !new.isEmpty
+                    && abs(new.minX - old.minX) < 1 && abs(new.minY - old.minY) < 1
+                    && abs(new.width - old.width) < 1 && abs(new.height - old.height) < 1
+            }
+            if settled { return current }
+            previous = current
+        }
+        XCTAssertTrue(settled, "The frames did not settle within 5 s")
+        return previous
     }
 
     private func Attach(named name: String) {
