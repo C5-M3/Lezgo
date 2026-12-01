@@ -39,19 +39,24 @@ final class TripRoomExitUITests: TripRoomUITestCase {
         Attach(named: "Leader exit alert")
     }
 
+    /// iPhone 17 Pro Max reports status bar maxY ≈ 54 pt while top safe area is 62 pt + 4 pt padding = 66 pt
+    /// (12 pt gap). 20 pt leaves ~8 pt headroom across devices while still catching a reserved ~44 pt navigation bar
+    /// (~66 pt gap).
+    private let maximumGapBelowStatusBar: CGFloat = 20
+    private let maximumLeadingInset: CGFloat = 30
+
     /// The round leave button replaces Back in the top-left corner, just under the status bar (US-07, #472).
-    /// Portrait only; landscape is checked manually (see PR #475). Compare with the status bar, not a fixed y,
-    /// because the safe-area height differs between devices.
+    /// Portrait only (iPhone is locked to UIInterfaceOrientationPortrait in project.pbxproj); AX5 is covered below.
+    /// Compare with the status bar, not a fixed y, because the safe-area height differs between devices.
     @MainActor
-    func testLeaveButtonSitsBelowStatusBarAtTopLeft() throws {
-        let maximumGapBelowStatusBar: CGFloat = 20
+    func testLeaveButtonSitsBelowStatusBarAtTopLeft() {
         Launch(debugScreen: "tripRoomLeader")
-        AssertLeaveButtonAtTopLeft(label: "End Trip", maximumGapBelowStatusBar: maximumGapBelowStatusBar)
+        AssertLeaveButtonAtTopLeft(label: "End Trip")
     }
 
-    /// Shared checks for the leader and member leave buttons (Task 2 reuses this).
+    /// Shared checks for the leader, member, and AX5 leave buttons in portrait.
     @MainActor
-    private func AssertLeaveButtonAtTopLeft(label: String, maximumGapBelowStatusBar: CGFloat) {
+    private func AssertLeaveButtonAtTopLeft(label: String, attachmentName: String? = nil) {
         let leave = app.buttons[label]
         XCTAssertTrue(leave.waitForExistence(timeout: 10))
         let statusBar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
@@ -59,7 +64,8 @@ final class TripRoomExitUITests: TripRoomUITestCase {
 
         let frame = leave.frame
         let statusBarBottom = statusBar.frame.maxY
-        XCTAssertLessThan(frame.minX, 30, "Leave button is not at the left edge; frame \(frame)")
+        XCTAssertGreaterThanOrEqual(frame.minX, 0, "Leave button is clipped off the leading edge; frame \(frame)")
+        XCTAssertLessThan(frame.minX, maximumLeadingInset, "Leave button is not at the left edge; frame \(frame)")
         XCTAssertGreaterThanOrEqual(frame.minY, statusBarBottom, "Leave button covers the status bar; frame \(frame)")
         XCTAssertLessThan(
             frame.minY,
@@ -77,15 +83,21 @@ final class TripRoomExitUITests: TripRoomUITestCase {
             44,
             "Leave button is shorter than the minimum touch target; frame \(frame)"
         )
-        Attach(named: "Leave button at top left (\(label))")
+        Attach(named: attachmentName ?? "Leave button at top left (\(label))")
     }
 
     /// The member's "Exit Trip" uses the same top-left layout as the leader's "End Trip" (US-07, #472).
     @MainActor
-    func testMemberLeaveButtonSitsBelowStatusBarAtTopLeft() throws {
-        let maximumGapBelowStatusBar: CGFloat = 20
+    func testMemberLeaveButtonSitsBelowStatusBarAtTopLeft() {
         Launch(debugScreen: "tripRoomMember")
-        AssertLeaveButtonAtTopLeft(label: "Exit Trip", maximumGapBelowStatusBar: maximumGapBelowStatusBar)
+        AssertLeaveButtonAtTopLeft(label: "Exit Trip")
+    }
+
+    /// At Accessibility XXXL the leave button stays in the top-left corner and keeps its 44×44 touch target (#472).
+    @MainActor
+    func testLeaveButtonSitsBelowStatusBarAtAccessibilityXXXL() {
+        Launch(debugScreen: "tripRoomLeader", extraArguments: ["-ForceAccessibility5"])
+        AssertLeaveButtonAtTopLeft(label: "End Trip", attachmentName: "Leave button at top left (AX5)")
     }
 
     /// The leader exits on another phone, so the member is told and the room closes on OK.
