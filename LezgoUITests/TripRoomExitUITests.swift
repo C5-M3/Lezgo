@@ -80,6 +80,14 @@ final class TripRoomExitUITests: TripRoomUITestCase {
         Attach(named: "Leave button at top left (\(label))")
     }
 
+    /// The member's "Exit Trip" uses the same top-left layout as the leader's "End Trip" (US-07, #472).
+    @MainActor
+    func testMemberLeaveButtonSitsBelowStatusBarAtTopLeft() throws {
+        let maximumGapBelowStatusBar: CGFloat = 20
+        Launch(debugScreen: "tripRoomMember")
+        AssertLeaveButtonAtTopLeft(label: "Exit Trip", maximumGapBelowStatusBar: maximumGapBelowStatusBar)
+    }
+
     /// The leader exits on another phone, so the member is told and the room closes on OK.
     @MainActor
     func testMemberIsToldTheLeaderEndedTheTrip() throws {
