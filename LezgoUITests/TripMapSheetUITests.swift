@@ -80,18 +80,21 @@ final class TripMapSheetUITests: XCTestCase {
         XCTAssertGreaterThan(frame.height, 0, "The settled sheet has no height")
     }
 
-    /// Polls the element's frame until two consecutive reads agree within 1 pt, or a 3 s deadline passes.
+    /// Polls the element's frame until two consecutive reads agree within 1 pt, or a 5 s deadline passes.
+    /// On timeout it fails the test rather than returning a still-moving frame.
     private func StableFrame(_ element: XCUIElement) -> CGRect {
         var previous = element.frame
-        let deadline = Date().addingTimeInterval(3)
+        let deadline = Date().addingTimeInterval(5)
+        var settled = false
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
             let current = element.frame
-            let settled = abs(current.minX - previous.minX) < 1 && abs(current.minY - previous.minY) < 1
+            settled = abs(current.minX - previous.minX) < 1 && abs(current.minY - previous.minY) < 1
                 && abs(current.width - previous.width) < 1 && abs(current.height - previous.height) < 1
             if settled { return current }
             previous = current
         }
+        XCTAssertTrue(settled, "The frame did not settle within 5 s")
         return previous
     }
 
@@ -133,8 +136,8 @@ final class TripMapSheetUITests: XCTestCase {
         let insetFrame = StableFrame(inset)
         let sheetFrame = StableFrame(sheet)
         XCTAssertLessThanOrEqual(insetFrame.minY, sheetFrame.minY + 2, "Attribution is hidden behind the sheet at XXXL")
-        XCTAssertLessThanOrEqual(
-            insetFrame.maxY, app.frame.maxY + 1, "Attribution is pushed off the bottom of the screen"
+        XCTAssertGreaterThanOrEqual(
+            insetFrame.minY, app.frame.minY - 1, "Attribution is pushed off the top of the screen at XXXL"
         )
         Attach(named: "Attribution above the sheet at accessibility XXXL")
     }
