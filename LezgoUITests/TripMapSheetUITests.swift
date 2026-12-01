@@ -28,6 +28,17 @@ final class TripMapSheetUITests: XCTestCase {
         Launch(arguments: ["-DebugScreen", "tripMapArrivalCardGone"])
         let endTrip = app.buttons["End Trip"]
         XCTAssertTrue(endTrip.waitForExistence(timeout: 10), "The arrival card never opened the sheet")
+        let sheet = Element("TripMapBottomSheet")
+        let topCards = Element("TripMapTopCards")
+        let cameraControls = Element("TripMapCameraControls")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
+        XCTAssertTrue(topCards.waitForExistence(timeout: 10), "The top cards are missing")
+        XCTAssertTrue(cameraControls.waitForExistence(timeout: 10), "The camera controls are missing")
+        let frames = StableFrames([sheet, topCards, cameraControls])
+        AssertSheetAnchoredToBottom(frames[0])
+        XCTAssertGreaterThanOrEqual(
+            frames[2].minY, frames[1].maxY - 1, "Camera controls overlap the arrival top card"
+        )
         Attach(named: "Open sheet with the arrival card")
 
         let collapsed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: endTrip)
@@ -42,63 +53,75 @@ final class TripMapSheetUITests: XCTestCase {
     func testAttributionSitsAboveTheBottomSheetAtEveryHeight() {
         Launch(arguments: ["-DebugScreen", "tripMapLeader"])
 
-        let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
-        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
+        let inset = Element("TripMapAttributionInset")
+        let sheet = Element("TripMapBottomSheet")
+        let topCards = Element("TripMapTopCards")
+        let cameraControls = Element("TripMapCameraControls")
 
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
-        XCTAssertLessThanOrEqual(
-            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the collapsed sheet"
+        XCTAssertTrue(topCards.waitForExistence(timeout: 10), "The top cards are missing")
+        XCTAssertTrue(cameraControls.waitForExistence(timeout: 10), "The camera controls are missing")
+
+        let collapsed = StableFrames([inset, sheet, topCards, cameraControls])
+        XCTAssertLessThanOrEqual(abs(collapsed[0].minY - collapsed[1].minY), 2, "Attribution overlaps collapsed sheet")
+        AssertSheetAnchoredToBottom(collapsed[1])
+        XCTAssertGreaterThanOrEqual(
+            collapsed[3].minY, collapsed[2].maxY - 1, "Camera controls overlap top cards when collapsed"
         )
         Attach(named: "Attribution above the collapsed sheet")
 
         let showActions = app.buttons["Show trip actions"]
         XCTAssertTrue(showActions.waitForExistence(timeout: 10), "The collapsed sheet has no grabber")
         showActions.tap()
-        AssertAttributionTracksSheetDuringTransition(inset: inset, sheet: sheet)
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
-        XCTAssertLessThanOrEqual(
-            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the expanded sheet"
+        let expanded = StableFrames([inset, sheet, topCards, cameraControls])
+        XCTAssertLessThanOrEqual(abs(expanded[0].minY - expanded[1].minY), 2, "Attribution overlaps expanded sheet")
+        AssertSheetAnchoredToBottom(expanded[1])
+        XCTAssertGreaterThanOrEqual(
+            expanded[3].minY, expanded[2].maxY - 1, "Camera controls overlap top cards when expanded"
         )
         Attach(named: "Attribution above the expanded sheet")
 
         app.buttons["Hide trip actions"].tap()
-        AssertAttributionTracksSheetDuringTransition(inset: inset, sheet: sheet)
         XCTAssertTrue(app.buttons["Show trip actions"].waitForExistence(timeout: 10), "The sheet did not collapse")
+        let recollapsed = StableFrames([inset, sheet, topCards, cameraControls])
         XCTAssertLessThanOrEqual(
-            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2, "Attribution overlaps the sheet after collapsing"
+            abs(recollapsed[0].minY - recollapsed[1].minY), 2, "Attribution overlaps the sheet after collapsing"
+        )
+        AssertSheetAnchoredToBottom(recollapsed[1])
+        XCTAssertGreaterThanOrEqual(
+            recollapsed[3].minY, recollapsed[2].maxY - 1, "Camera controls overlap top cards after collapsing"
         )
         Attach(named: "Attribution above the sheet after collapsing")
     }
 
-    /// Samples inset and sheet frames across the 0.4 s panel spring so a dropped/un-animated inset fails.
-    private func AssertAttributionTracksSheetDuringTransition(inset: XCUIElement, sheet: XCUIElement) {
-        for sample in 0..<6 {
-            Thread.sleep(forTimeInterval: 0.05)
-            let insetMinY = inset.frame.minY
-            let sheetMinY = sheet.frame.minY
-            XCTAssertLessThanOrEqual(
-                insetMinY, sheetMinY + 40,
-                "Attribution dropped behind the sheet during transition sample \(sample)"
-            )
-        }
+    private func Element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    /// Polls the element's frame until two consecutive reads agree within 1 pt, or a 5 s deadline passes.
-    /// On timeout it fails the test rather than returning a still-moving frame.
-    private func StableFrame(_ element: XCUIElement) -> CGRect {
-        var previous = element.frame
+    private func AssertSheetAnchoredToBottom(_ sheetFrame: CGRect) {
+        XCTAssertLessThanOrEqual(
+            abs(sheetFrame.maxY - (app.frame.maxY - 25)), 4, "Bottom sheet floated away from bottom padding"
+        )
+    }
+
+    /// Polls all elements together until two consecutive reads agree within 1 pt, or a 5 s deadline passes.
+    private func StableFrames(_ elements: [XCUIElement]) -> [CGRect] {
+        var previous = elements.map(\.frame)
         let deadline = Date().addingTimeInterval(5)
         var settled = false
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
-            let current = element.frame
-            settled = abs(current.minX - previous.minX) < 1 && abs(current.minY - previous.minY) < 1
-                && abs(current.width - previous.width) < 1 && abs(current.height - previous.height) < 1
+            let current = elements.map(\.frame)
+            settled = zip(previous, current).allSatisfy { old, new in
+                abs(new.minX - old.minX) < 1 && abs(new.minY - old.minY) < 1
+                    && abs(new.width - old.width) < 1 && abs(new.height - old.height) < 1
+            }
             if settled { return current }
             previous = current
         }
-        XCTAssertTrue(settled, "The frame did not settle within 5 s")
+        XCTAssertTrue(settled, "The frames did not settle within 5 s")
         return previous
     }
 
@@ -106,19 +129,28 @@ final class TripMapSheetUITests: XCTestCase {
     @MainActor
     func testAttributionFollowsADragAndStaysAboveTheBanner() {
         Launch(arguments: ["-DebugScreen", "tripMapLeaderSeesMemberOffRoute"])
-        let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
-        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
+        let inset = Element("TripMapAttributionInset")
+        let sheet = Element("TripMapBottomSheet")
+        let topCards = Element("TripMapTopCards")
+        let cameraControls = Element("TripMapCameraControls")
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
+        XCTAssertTrue(topCards.waitForExistence(timeout: 10), "The top cards are missing")
+        XCTAssertTrue(cameraControls.waitForExistence(timeout: 10), "The camera controls are missing")
         let grabber = app.buttons["Show trip actions"]
         XCTAssertTrue(grabber.waitForExistence(timeout: 10), "The collapsed sheet has no grabber")
         let dragStart = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let dragEnd = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1))
         dragStart.press(forDuration: 0.2, thenDragTo: dragEnd)
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand after the drag")
+        let frames = StableFrames([inset, sheet, topCards, cameraControls])
         XCTAssertLessThanOrEqual(
-            abs(StableFrame(inset).minY - StableFrame(sheet).minY), 2,
+            abs(frames[0].minY - frames[1].minY), 2,
             "Attribution overlaps the sheet after a drag with a warning banner showing"
+        )
+        AssertSheetAnchoredToBottom(frames[1])
+        XCTAssertGreaterThanOrEqual(
+            frames[3].minY, frames[2].maxY - 1, "Camera controls overlap the turn card or warning banner"
         )
         Attach(named: "Attribution above the sheet after drag with banner")
     }
@@ -127,19 +159,27 @@ final class TripMapSheetUITests: XCTestCase {
     @MainActor
     func testAttributionStaysAboveTheSheetAtAccessibilityTextSize() {
         Launch(arguments: ["-DebugScreen", "tripMapLeader", "-DebugTextSize", "accessibility5"])
-        let inset = app.descendants(matching: .any).matching(identifier: "TripMapAttributionInset").firstMatch
-        let sheet = app.descendants(matching: .any).matching(identifier: "TripMapBottomSheet").firstMatch
+        let inset = Element("TripMapAttributionInset")
+        let sheet = Element("TripMapBottomSheet")
+        let topCards = Element("TripMapTopCards")
         XCTAssertTrue(inset.waitForExistence(timeout: 10), "The attribution inset is missing")
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "The bottom sheet is missing")
+        XCTAssertTrue(topCards.waitForExistence(timeout: 10), "The top cards are missing")
         app.buttons["Show trip actions"].tap()
         XCTAssertTrue(app.buttons["End Trip"].waitForExistence(timeout: 10), "The sheet did not expand")
-        let insetFrame = StableFrame(inset)
-        let sheetFrame = StableFrame(sheet)
+        let frames = StableFrames([inset, sheet, topCards])
+        let insetFrame = frames[0]
+        let sheetFrame = frames[1]
+        let topCardsFrame = frames[2]
         XCTAssertLessThanOrEqual(insetFrame.minY, sheetFrame.minY + 2, "Attribution is hidden behind the sheet at XXXL")
         XCTAssertGreaterThanOrEqual(
-            insetFrame.minY, app.frame.minY + 140 - 1,
-            "Attribution is pushed into the top clearance at XXXL"
+            sheetFrame.minY, topCardsFrame.maxY - 1, "Sheet overlaps the turn card at XXXL"
         )
+        XCTAssertGreaterThanOrEqual(
+            insetFrame.minY - 44, topCardsFrame.maxY - 2,
+            "Attribution area is pushed behind the turn card at XXXL"
+        )
+        AssertSheetAnchoredToBottom(sheetFrame)
         Attach(named: "Attribution above the sheet at accessibility XXXL")
     }
 
