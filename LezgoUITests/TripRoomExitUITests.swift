@@ -39,29 +39,45 @@ final class TripRoomExitUITests: TripRoomUITestCase {
         Attach(named: "Leader exit alert")
     }
 
-    /// The round leave button replaces Back in the top-left corner (US-07, #472). Compare with the status bar, not a
-    /// fixed y, because the safe-area height differs between devices and orientations.
+    /// The round leave button replaces Back in the top-left corner, just under the status bar (US-07, #472).
+    /// Portrait only; landscape is checked manually (see PR #475). Compare with the status bar, not a fixed y,
+    /// because the safe-area height differs between devices.
     @MainActor
     func testLeaveButtonSitsBelowStatusBarAtTopLeft() throws {
+        let maximumGapBelowStatusBar: CGFloat = 20
         Launch(debugScreen: "tripRoomLeader")
+        AssertLeaveButtonAtTopLeft(label: "End Trip", maximumGapBelowStatusBar: maximumGapBelowStatusBar)
+    }
 
-        let leave = app.buttons["End Trip"]
+    /// Shared checks for the leader and member leave buttons (Task 2 reuses this).
+    @MainActor
+    private func AssertLeaveButtonAtTopLeft(label: String, maximumGapBelowStatusBar: CGFloat) {
+        let leave = app.buttons[label]
         XCTAssertTrue(leave.waitForExistence(timeout: 10))
         let statusBar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch
         XCTAssertTrue(statusBar.waitForExistence(timeout: 3))
 
+        let frame = leave.frame
         let statusBarBottom = statusBar.frame.maxY
-        XCTAssertGreaterThanOrEqual(leave.frame.minX, 0, "Leave button has no valid x position")
-        XCTAssertLessThan(leave.frame.minX, 30, "Leave button is not at the left edge")
-        XCTAssertGreaterThanOrEqual(leave.frame.minY, statusBarBottom, "Leave button covers the status bar")
+        XCTAssertLessThan(frame.minX, 30, "Leave button is not at the left edge; frame \(frame)")
+        XCTAssertGreaterThanOrEqual(frame.minY, statusBarBottom, "Leave button covers the status bar; frame \(frame)")
         XCTAssertLessThan(
-            leave.frame.minY,
-            statusBarBottom + 20,
-            "Leave button is \(leave.frame.minY - statusBarBottom) pt below the status bar; expected under 20 pt"
+            frame.minY,
+            statusBarBottom + maximumGapBelowStatusBar,
+            "Leave button is \(frame.minY - statusBarBottom) pt below the status bar " +
+                "(frame \(frame)); expected under \(maximumGapBelowStatusBar) pt"
         )
-        XCTAssertGreaterThanOrEqual(leave.frame.width, 44, "Leave button is narrower than the minimum touch target")
-        XCTAssertGreaterThanOrEqual(leave.frame.height, 44, "Leave button is shorter than the minimum touch target")
-        Attach(named: "Leave button at top left")
+        XCTAssertGreaterThanOrEqual(
+            frame.width,
+            44,
+            "Leave button is narrower than the minimum touch target; frame \(frame)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            frame.height,
+            44,
+            "Leave button is shorter than the minimum touch target; frame \(frame)"
+        )
+        Attach(named: "Leave button at top left (\(label))")
     }
 
     /// The leader exits on another phone, so the member is told and the room closes on OK.
