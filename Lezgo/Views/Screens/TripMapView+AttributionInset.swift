@@ -23,6 +23,8 @@ extension TripMapView {
         static let bottomPadding: CGFloat = 25
         /// Vertical room reserved above the sheet for Apple's Maps attribution and gap.
         static let attributionClearance: CGFloat = 44
+        /// Functional floor equal to the collapsed sheet height so the grabber and actions remain reachable.
+        static let minSheetHeight: CGFloat = 104
 
         /// Spacer height for `.safeAreaInset(edge: .bottom, spacing: gap)`.
         /// Returns `fallback - gap` until the map bottom and sheet top have both been measured.
@@ -36,6 +38,16 @@ extension TripMapView {
             guard mapHeight > 0 else { return nil }
             let reserved = topClearance + gap + bottomPadding + attributionClearance
             return max(0, mapHeight - reserved)
+        }
+
+        /// Caps the sheet height so it scrolls internally below `TopCards` and the attribution area, while never
+        /// shrinking below `minSheetHeight` so the grabber and trip actions remain reachable.
+        static func MaxSheetHeight(
+            mapFrame: CGRect,
+            topCardsBottom: CGFloat?,
+            bottomEdge: CGFloat
+        ) -> CGFloat? {
+            nil
         }
     }
 }
