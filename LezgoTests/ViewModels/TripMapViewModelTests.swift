@@ -316,6 +316,37 @@ struct TripMapViewModelTests {
         #expect(viewModel.cameraMode == .wholeRoute)
     }
 
+    // A finger on the map is always the person, never the map reporting its own move: it frees the camera at once,
+    // so the next GPS reading cannot pull the map back under the finger.
+
+    @Test func DraggingTheMapStopsFollowingMyCar() {
+        let viewModel = MakeViewModel(states: [])
+
+        viewModel.MovedMapByHand()
+
+        #expect(viewModel.cameraMode == .free)
+    }
+
+    @Test func DraggingTheMapRightAfterTheCameraButtonStillStopsFollowing() {
+        var now = Fixtures.now
+        let viewModel = MakeViewModel(states: [], clock: { now })
+
+        viewModel.ToggleCamera()
+        now += 0.5
+        viewModel.MovedMapByHand()
+
+        #expect(viewModel.cameraMode == .free)
+    }
+
+    @Test func DraggingTheMapStopsFollowingATappedCar() {
+        let viewModel = MakeViewModel(states: [])
+        viewModel.SelectCar(Fixtures.agusID)
+
+        viewModel.MovedMapByHand()
+
+        #expect(viewModel.cameraMode == .free)
+    }
+
     @Test func MovingTheMapByHandOnceTheCameraHasSettledStopsFollowing() {
         var now = Fixtures.now
         let viewModel = MakeViewModel(states: [], clock: { now })
