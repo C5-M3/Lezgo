@@ -221,11 +221,22 @@ final class TripMapViewModel {
         camera.StopFollowing(at: clock())
     }
 
+    /// Whether the camera is still flying to what the camera button or a tapped car chose; the map then lets GPS
+    /// readings be (`TripMapCamera.IsFlying`).
+    func IsCameraFlying() -> Bool {
+        camera.IsFlying(at: clock())
+    }
+
+    /// Called as soon as a finger drags, pinches or turns the map (`TripMapCamera.MovedByHand`).
+    func MovedMapByHand() {
+        camera.MovedByHand()
+    }
+
     /// Opens a tapped car's status card and focuses the camera on it; `nil` closes it (`TripMapCamera`).
     func SelectCar(_ carID: UUID?) {
         guard carID != selectedCarID else { return }
         selectedCarID = carID
-        camera.Focus(on: carID, myCarID: myParticipantID)
+        camera.Focus(on: carID, myCarID: myParticipantID, at: clock())
     }
 
     /// Keeps the tapped car's street and time left up to date while its card is open. The view runs this in a task

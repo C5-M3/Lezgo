@@ -46,6 +46,8 @@ struct TripMapCamera {
     private(set) var lastZoomFactor = 1.0
     /// When a camera or zoom button was last tapped.
     private var buttonTappedAt: Date?
+    /// When the camera button or a tapped car last sent the camera flying somewhere new (`IsFlying`).
+    private var flightStartedAt: Date?
     /// Where the camera was before a tapped car took it, and where the tap put it.
     private var carFocus: (before: TripMapViewModel.CameraMode, focused: TripMapViewModel.CameraMode)?
 
@@ -54,6 +56,7 @@ struct TripMapCamera {
     mutating func Toggle(at now: Date) {
         mode = mode == .followMyCar ? .wholeRoute : .followMyCar
         buttonTappedAt = now
+        flightStartedAt = now
     }
 
     mutating func ZoomIn(at now: Date) {
@@ -80,16 +83,37 @@ struct TripMapCamera {
         mode = .free
     }
 
+    /// A finger is on the map: unlike the map's own report, this is always the person, so the camera is freed at
+    /// once, even right after a button tap. Waiting for the gesture to end let the next GPS reading pull the camera
+    /// back under the finger, so the map seemed stuck on this phone's car.
+    mutating func MovedByHand() {
+        mode = .free
+        buttonTappedAt = nil
+        flightStartedAt = nil
+    }
+
+    /// Whether the camera is still flying to what the camera button or a tapped car chose. Meanwhile GPS readings
+    /// must not send it after the car: MapKit restarts its flight from wherever it is at each new target, so the
+    /// camera crept to the car over several seconds. A zoom is not a flight: the camera keeps following the car.
+    func IsFlying(at now: Date) -> Bool {
+        guard let flightStartedAt else { return false }
+        return now.timeIntervalSince(flightStartedAt) < Self.buttonMoveTime
+    }
+
     /// A tapped car takes the camera (this phone's own car is simply followed). With `nil` the card closed: the
     /// camera goes back to where it was, unless the person moved it since.
-    mutating func Focus(on carID: UUID?, myCarID: UUID) {
+    mutating func Focus(on carID: UUID?, myCarID: UUID, at now: Date) {
         guard let carID else {
-            if let carFocus, carFocus.focused == mode { mode = carFocus.before }
+            if let carFocus, carFocus.focused == mode {
+                mode = carFocus.before
+                flightStartedAt = now
+            }
             carFocus = nil
             return
         }
         let before = carFocus?.before ?? mode
         mode = carID == myCarID ? .followMyCar : .followCar(carID)
+        flightStartedAt = now
         carFocus = (before: before, focused: mode)
     }
 }
