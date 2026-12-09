@@ -54,9 +54,15 @@ extension TripMapView {
                         )
                 }
 
-                // The group's route from the last car on, and this phone's own way back to it.
-                ForEach(RouteLines()) { line in
-                    RouteLineMapContent(coordinates: line.coordinates)
+                // The group's route from the last car on, and this phone's own way back to it, in short pieces
+                // (see `RouteLinePieces`). Every outline goes under every yellow stroke, so the joins do not show.
+                ForEach(RouteLinePieceList()) { piece in
+                    MapPolyline(coordinates: piece.coordinates)
+                        .stroke(Color(.tripCard), style: RouteLineMapContent.Stroke(width: 16))
+                }
+                ForEach(RouteLinePieceList()) { piece in
+                    MapPolyline(coordinates: piece.coordinates)
+                        .stroke(Color(.brandYellow), style: RouteLineMapContent.Stroke(width: 8))
                 }
 
                 ForEach(viewModel.upcomingWaypoints) { waypoint in
@@ -119,10 +125,13 @@ extension TripMapView {
             }
         }
 
-        /// The yellow lines: the group's route, and this phone's own way back to it while there is one.
-        private func RouteLines() -> [RouteLine] {
-            [RouteLine(id: "route", path: viewModel.routeLine), RouteLine(id: "wayBack", path: viewModel.myWayBack)]
-                .filter { $0.coordinates.count > 1 }
+        /// The yellow lines in short pieces: the group's route, and this phone's own way back to it while there is one.
+        private func RouteLinePieceList() -> [RouteLine] {
+            [(id: "route", path: viewModel.routeLine), (id: "wayBack", path: viewModel.myWayBack)].flatMap { line in
+                RouteLinePieces.Split(line.path).enumerated().map { index, piece in
+                    RouteLine(id: "\(line.id)-\(index)", path: piece)
+                }
+            }
         }
 
         private func CarGroups() -> [TripMapCarGroup] {
@@ -280,7 +289,7 @@ extension TripMapView.MapLayer {
 }
 
 extension TripMapView.MapLayer {
-    /// One yellow line on the map, named so the map keeps drawing it as the same line while it changes.
+    /// One piece of a yellow line on the map, named so the map keeps drawing it as the same piece while it changes.
     struct RouteLine: Identifiable {
         let id: String
         let coordinates: [CLLocationCoordinate2D]
