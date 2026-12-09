@@ -221,6 +221,11 @@ final class TripMapViewModel {
         camera.StopFollowing(at: clock())
     }
 
+    /// Called as soon as a finger drags, pinches or turns the map (`TripMapCamera.MovedByHand`).
+    func MovedMapByHand() {
+        camera.MovedByHand()
+    }
+
     /// Opens a tapped car's status card and focuses the camera on it; `nil` closes it (`TripMapCamera`).
     func SelectCar(_ carID: UUID?) {
         guard carID != selectedCarID else { return }

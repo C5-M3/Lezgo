@@ -101,6 +101,12 @@ extension TripMapView {
                 let metresPerMapPoint = 1 / MKMapPointsPerMeterAtLatitude(context.camera.centerCoordinate.latitude)
                 visibleWidthInMetres = context.rect.width * metresPerMapPoint
             }
+            // A finger on the map frees the camera as the gesture starts, not when it ends: otherwise the next GPS
+            // reading, a second later, moves the camera back under the finger and the map seems stuck on the car.
+            // Simultaneous, so the map still pans, zooms and turns itself, and a car can still be tapped.
+            .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { _ in viewModel.MovedMapByHand() })
+            .simultaneousGesture(MagnifyGesture().onChanged { _ in viewModel.MovedMapByHand() })
+            .simultaneousGesture(RotateGesture().onChanged { _ in viewModel.MovedMapByHand() })
             .onGeometryChange(for: CGSize.self, of: \.size) { mapSize = $0 }
             .onAppear(perform: MoveCamera)
             .onChange(of: viewModel.myCoordinate) {

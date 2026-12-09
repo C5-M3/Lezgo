@@ -80,6 +80,14 @@ struct TripMapCamera {
         mode = .free
     }
 
+    /// A finger is on the map: unlike the map's own report, this is always the person, so the camera is freed at
+    /// once, even right after a button tap. Waiting for the gesture to end let the next GPS reading pull the camera
+    /// back under the finger, so the map seemed stuck on this phone's car.
+    mutating func MovedByHand() {
+        mode = .free
+        buttonTappedAt = nil
+    }
+
     /// A tapped car takes the camera (this phone's own car is simply followed). With `nil` the card closed: the
     /// camera goes back to where it was, unless the person moved it since.
     mutating func Focus(on carID: UUID?, myCarID: UUID) {
