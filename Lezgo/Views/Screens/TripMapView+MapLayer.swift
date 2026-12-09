@@ -109,11 +109,9 @@ extension TripMapView {
             .simultaneousGesture(RotateGesture().onChanged { _ in viewModel.MovedMapByHand() })
             .onGeometryChange(for: CGSize.self, of: \.size) { mapSize = $0 }
             .onAppear(perform: MoveCamera)
-            .onChange(of: viewModel.myCoordinate) {
-                MoveCamera(animation: .linear(duration: 1))
-            }
+            .onChange(of: viewModel.myCoordinate) { GlideCamera() }
             .onChange(of: viewModel.myHeading) {
-                if viewModel.cameraMode == .followMyCar { MoveCamera(animation: .linear(duration: 1)) }
+                if viewModel.cameraMode == .followMyCar { GlideCamera() }
             }
             .onChange(of: viewModel.camera.zoomStep) { ApplyZoom() }
             .onChange(of: viewModel.cameraMode) { MoveCamera() }
@@ -121,7 +119,7 @@ extension TripMapView {
             .onChange(of: viewModel.carPins, initial: true) {
                 ShowCarPins()
                 // A tapped car is followed as it moves, gliding with its robot.
-                if case .followCar = viewModel.cameraMode { MoveCamera(animation: .linear(duration: 1)) }
+                if case .followCar = viewModel.cameraMode { GlideCamera() }
             }
         }
 
@@ -157,6 +155,14 @@ extension TripMapView {
 
         private func MoveCamera() {
             MoveCamera(animation: .easeInOut)
+        }
+
+        /// Keeps the camera on the moving car, gliding over the second until the next reading. Not while the camera
+        /// is still flying to what a button or a tapped car chose: each new target restarts that flight, and the
+        /// camera would creep to the car for seconds (`TripMapCamera.IsFlying`).
+        private func GlideCamera() {
+            guard viewModel.IsCameraFlying() == false else { return }
+            MoveCamera(animation: .linear(duration: 1))
         }
 
         /// The compass: turns the map back to north. A camera turning with the car keeps following it, facing north.
